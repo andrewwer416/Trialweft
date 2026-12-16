@@ -1,0 +1,34 @@
+services:
+  trialweft:
+    image: "${TRIALWEFT_IMAGE:-trialweft:local}"
+    pull_policy: never
+    restart: unless-stopped
+    user: "${TRIALWEFT_UID:-1000}:${TRIALWEFT_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "${TRIALWEFT_BIND:-0.0.0.0}:${TRIALWEFT_PORT:-15002}:${TRIALWEFT_PORT:-15002}"
+    volumes:
+      - "${TRIALWEFT_PROJECT:-demo}:/project:ro"
+      - "${TRIALWEFT_WORKSPACE:-workspace}:/workspace"
+      - "${TRIALWEFT_IMPORTS:-imports}:/imports:ro"
+    command:
+      - --project
+      - /project
+      - serve
+      - --workspace
+      - /workspace
+      - --imports
+      - /imports
+      - --host
+      - "${TRIALWEFT_HOST:-0.0.0.0}"
+      - --bind
+      - "0.0.0.0"
+      - --port
+      - "${TRIALWEFT_PORT:-15002}"
+
+volumes:
+  demo:
+  workspace:
+  imports:

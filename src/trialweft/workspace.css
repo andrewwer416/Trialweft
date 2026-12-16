@@ -1,0 +1,28 @@
+.projectbar{background:white;border-bottom:1px solid var(--rule)}
+.switcher,.actions{display:flex;align-items:center;gap:12px}
+.switcher{width:min(1060px,91%);margin:auto;padding:15px 0}
+.switcher label{color:var(--green);text-transform:uppercase;letter-spacing:1.4px;font:bold 12px system-ui}
+select,input,button{font:500 15px system-ui;color:var(--ink);background:#fff;border:1px solid #b9c9c3;border-radius:7px;padding:10px 14px;min-width:0}
+select,button{cursor:pointer}
+.switcher select{flex:1;max-width:420px;margin-right:auto}
+button{font-weight:600;color:var(--green)}
+button:hover{background:#eff7f4}
+button.primary{color:white;background:var(--green);border-color:var(--green)}
+button.primary:hover{background:#07554d}
+button:disabled{opacity:.65;cursor:wait}
+dialog{width:min(490px,94%);border:0;border-radius:15px;padding:28px;color:var(--ink);box-shadow:0 18px 70px #0f273347}
+dialog::backdrop{background:#0c252fa8}
+dialog h2{margin:0}
+dialog p{font-size:15px}
+dialog label,legend{display:block;font-size:14px;font-weight:650}
+dialog label,fieldset{margin:20px 0 0}
+fieldset{border:0;padding:0;min-width:0}
+dialog select,dialog input{display:block;width:100%;margin:6px 0}
+dialog [role=alert]{color:#9e341e;overflow-wrap:anywhere}
+.actions{justify-content:flex-end;margin-top:24px}
+@media(max-width:680px){
+.switcher{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.switcher select,.switcher label{grid-column:1/-1;max-width:none;width:100%}
+button{font-size:14px;padding:10px 6px}
+dialog{padding:20px}
+}

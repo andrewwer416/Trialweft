@@ -10,24 +10,56 @@ docker compose up -d
 
 Open **http://myserver:15002/** on your computer. Use the server's existing short name, a name like `myserver.local`, or the server's IPv4 address in place of `myserver`. The name must resolve on **your computer**. The default page shows **Evidence retrieval**, a synthetic study bundled with the image. Select **Paired results** to check the report.
 
-**Use a trusted network.** The default publishes TCP 15002 on all IPv4 interfaces. HTTP has no login or encryption. Anyone who can connect can read the report. Restrict the [published port](https://docs.docker.com/engine/network/port-publishing/) to your workstation or private network before selecting private data. [HTTPS with login](#optional-https-with-compose) is available on the same port.
+**Use a trusted network.** The default publishes TCP 15002 on all IPv4 interfaces. HTTP has no login or encryption. Anyone who can connect can read, create and import projects. Restrict the [published port](https://docs.docker.com/engine/network/port-publishing/) to your workstation or private network before importing private data. [HTTPS with login](#optional-https-with-compose) is available on the same port.
 
-The viewer is read-only. Run experiments and apply decisions through the CLI on the server, then refresh the browser. The container runs in the background and restarts with Docker unless explicitly stopped.
+Use **+ New project** or **Import project** in the toolbar. Switch between notebooks with **Project**. Each selection gets its own URL, so opening a second project in another tab leaves the first tab alone. No Compose changes or restarts are needed to manage projects. Use the CLI for experiments and decisions.
+
+If upgrading a previous checkout, run `git pull --ff-only` and `docker compose up -d --build` once. Keep any HTTPS override active. See [container configuration](container_build.md) for private pip indexes, custom CAs, build contexts and deploying a prebuilt image.
 
 ## Display your own project
 
-Use the absolute path **on the Docker host** to the project directory containing `.trialweft`. For example, to switch from the demo to an existing study, add this line to `.env` beside `compose.yaml`. This file is ignored by Git.
+### Create and switch
 
-```dotenv
-TRIALWEFT_PROJECT=/srv/studies/retrieval
+Select **+ New project**, enter a name and choose **Create project**. The project starts with an empty research notebook. Select **Use this project from the CLI** for its location and a ready-to-run status command. In the dropdown, the eight characters after each name identify a particular copy, so two projects can share a title.
+
+The first entry marked **Mounted** is the read-only demo or an existing project supplied by `TRIALWEFT_PROJECT`. Refresh that entry to see changes from the host. The other entries are independent workspace projects. Bookmark any project's URL to reopen it directly.
+
+### Import a ZIP from your computer
+
+Select **Import project**, choose a ZIP and select **Import copy**. Use a ZIP containing exactly one Trialweft project, including its hidden `.trialweft` directory, at the root or one folder below. To make a portable ZIP on the source machine, run the following outside the project with fresh output names.
+
+```bash
+umask 077
+trialweft --project /srv/studies/retrieval handoff study-copy
+python3.11 -m zipfile -c study.zip study-copy
 ```
 
-Run `docker compose up -d` again. Check the project title in your browser. Trialweft [mounts the directory read-only](https://docs.docker.com/engine/storage/bind-mounts/#use-a-read-only-bind-mount). It never imports the project into the image. Remove the setting and rerun the command to return to the demo. If you need a project first, follow the [CLI walkthrough](../SETUP.md#3-verify-the-install-and-run-the-example).
+Transfer `study.zip` privately to your browser machine. For an independent integrity check, enter the `sha256` from the original handoff receipt in **Handoff SHA-256**. Trialweft checks the records, referenced dataset bytes and project relationships before publishing the new copy. The optional digest checks the entire handoff against the expected inventory.
+
+Uploads support stored or deflated ZIPs up to 128 MiB, 256 MiB expanded, 8,192 entries and a 2 MiB ZIP directory. Finish running experiments before importing. The copy contains Trialweft handoff records and referenced data. Keep original repositories, archives, legacy collections and unrelated files separately. For raw results without a Trialweft project, follow [legacy adaptation](legacy.md) first, then import a recovered trajectory.
+
+### Copy from the server
+
+**Import project** also lists the current mount and projects from an optional server folder. Select a source and choose **Import copy**. This avoids a browser upload for larger projects. Copies do not track later changes to the source.
+
+To make a folder of projects available, set `TRIALWEFT_IMPORTS=/srv/studies` once in `.env` and apply it with `docker compose up -d`. Use a trusted directory on the Docker host. Each immediate subdirectory containing `.trialweft` is a candidate. For example, `/srv/studies/retrieval/.trialweft` and `/srv/studies/ranking/.trialweft` appear separately. Refresh the page after adding directories. The mount is read-only. Every viewer with access can copy the listed projects.
+
+### Storage and backups
+
+Compose stores created and imported projects in the persistent `workspace` volume under `/workspace/<project-id>`. Recreating the container or running `docker compose down` retains them. **Do not run `docker compose down -v` if you want to keep named volumes.** Back up the volume or individual projects before moving deployments. Keep the same Compose project name when switching to a [prebuilt image](container_build.md#deploy-an-existing-image).
+
+For direct CLI access from the host, you can instead configure an existing private writable directory with `TRIALWEFT_WORKSPACE` before first use. Changing that setting later selects a different directory and does not migrate your projects. Use local disk with Linux file locking, hard links and atomic rename support.
+
+### Optional host settings
+
 
 Other optional settings for `.env` follow. Only set the ones you need.
 
 | Setting | Default | When to change it |
 | --- | --- | --- |
+| `TRIALWEFT_PROJECT` | Synthetic demo | Select one existing live project by its absolute directory. This mount stays read-only. |
+| `TRIALWEFT_WORKSPACE` | Named volume | Use an absolute path to a private writable directory on the host for managed copies. |
+| `TRIALWEFT_IMPORTS` | Empty volume | List projects under a trusted read-only parent directory for server imports. |
 | `TRIALWEFT_HOST` | Short names, single-label `.local` names and IPv4 addresses | Set an exact browser name such as `research.example.org` to use a full domain name. Omit the scheme and port. |
 | `TRIALWEFT_BIND` | `0.0.0.0` | Limit publishing to one server IPv4 interface. Use `127.0.0.1` for access from the server itself. |
 | `TRIALWEFT_PORT` | `15002` | Choose another free port above 1024 and use the same port in the browser. |
@@ -58,7 +90,13 @@ Open **https://research.example.org:15002/** and sign in as **trialweft** using 
 
 ## Run directly with Python
 
-[Install Trialweft](../SETUP.md) 0.4.0b3 or newer on the server. To serve HTTP on a trusted network without Docker, run
+[Install Trialweft](../SETUP.md) 0.4.0b4 or newer on the server. To manage multiple projects without Docker on a trusted network, run
+
+```bash
+trialweft serve --workspace "$HOME/trialweft-projects" --host 0.0.0.0 --port 15002
+```
+
+Optionally add `--imports /srv/studies` to list server copies. For a single read-only report, omit `--workspace` and run
 
 ```bash
 trialweft --project /srv/studies/retrieval serve --host 0.0.0.0 --port 15002
@@ -166,7 +204,8 @@ Keep both terminals open and visit **http://127.0.0.1:15002/** on your laptop. S
 
 | Symptom | What to check |
 | --- | --- |
-| Demo appears instead of your project | Check `TRIALWEFT_PROJECT` in `.env`, then run `docker compose up -d` to recreate the service. |
+| Only the demo appears | Use **Project** to switch or **Import project** to add a copy. If the toolbar is missing, rebuild the updated image and use the workspace Compose command. |
+| ZIP rejected | Use a fresh handoff ZIP with the hidden metadata directory. For large studies use a server copy. |
 | Permission denied or restarting container | Check the mount path and numeric IDs above. Inspect `docker compose logs --tail 30 trialweft`. |
 | Connection refused or timed out | Check the service status and `ss -ltn 'sport = :15002'` on the server. Verify the address, name resolution, VPN and allowed TCP port from the laptop. |
 | Certificate error | Use the exact hostname covered by the certificate. Check its chain, expiry and your browser's trust settings. |

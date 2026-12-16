@@ -281,10 +281,13 @@ def execute(args):
         from .viewer import serve
         if args.project is not None and (args.html is not None or args.library is not None):
             raise ValueError("Choose either --project, --html or --library")
-        project = None if args.html or args.library else Project(args.project or ".")
+        project = None
+        if args.project or not (args.html or args.library or args.workspace):
+            project = Project(args.project or ".")
         return serve(project, args.port, host=args.host, local_port=args.local_port, cert=args.cert,
                      key=args.key, bind=args.bind, password_file=args.password_file,
-                     require_password=args.require_password, html=args.html, library=args.library)
+                     require_password=args.require_password, html=args.html, library=args.library,
+                     workspace=args.workspace, imports=args.imports)
     project = Project(args.project or ".")
     match args.command:
         case "pins":

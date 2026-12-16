@@ -1,0 +1,10 @@
+# Build only. Supply a PEM trust bundle for the package server.
+services:
+  trialweft:
+    build:
+      secrets:
+        - pip_ca
+
+secrets:
+  pip_ca:
+    file: "${TRIALWEFT_PIP_CA:?Set TRIALWEFT_PIP_CA to the absolute path of the pip CA bundle}"

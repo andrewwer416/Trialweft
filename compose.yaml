@@ -1,25 +1,15 @@
+# Run from a checkout. Use compose.runtime.yaml alone with a prebuilt image.
 services:
   trialweft:
-    build: .
-    restart: unless-stopped
-    user: "${TRIALWEFT_UID:-1000}:${TRIALWEFT_GID:-1000}"
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    ports:
-      - "${TRIALWEFT_BIND:-0.0.0.0}:${TRIALWEFT_PORT:-15002}:${TRIALWEFT_PORT:-15002}"
-    volumes:
-      - "${TRIALWEFT_PROJECT:-demo}:/project:ro"
-    command:
-      - --project
-      - /project
-      - serve
-      - --host
-      - "${TRIALWEFT_HOST:-0.0.0.0}"
-      - --bind
-      - "0.0.0.0"
-      - --port
-      - "${TRIALWEFT_PORT:-15002}"
+    extends:
+      file: compose.runtime.yaml
+      service: trialweft
+    build:
+      context: "${TRIALWEFT_CONTEXT:-.}"
+      dockerfile: "${TRIALWEFT_DOCKERFILE:-Dockerfile}"
 
+# Compose extends imports service settings only.
 volumes:
   demo:
+  workspace:
+  imports:

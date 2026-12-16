@@ -1,0 +1,10 @@
+# Build only. Supply a private pip.conf outside the checkout.
+services:
+  trialweft:
+    build:
+      secrets:
+        - pip_config
+
+secrets:
+  pip_config:
+    file: "${TRIALWEFT_PIP_CONFIG:?Set TRIALWEFT_PIP_CONFIG to the absolute path of pip.conf}"

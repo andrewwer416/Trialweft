@@ -1,4 +1,4 @@
-"""Read-only decision report with no scripts, external assets or project file serving."""
+"""Decision reports. Standalone exports have no scripts or workspace controls."""
 
 from datetime import datetime, timezone
 from html import escape as h
@@ -40,7 +40,7 @@ def _comparison(comp):
         failed = sum(item["metric"] == key for item in comp["violations"])
         limits += f'<p class="notice">{h(key)} ≤ {cap:.5g} · {failed} of {len(pairs)} exceeded the limit</p>'
     direction = "increase" if comp["direction"] == "maximize" else "decrease"
-    pair_rows = "".join(f'<tr><td>{p["seed"]}</td><td>{p["baseline"]:.5g}</td>'
+    pair_rows = "".join(f'<tr><td>{h(str(p["seed"]))}</td><td>{p["baseline"]:.5g}</td>'
                         f'<td>{p["candidate"]:.5g}</td><td>{p["delta"]:+.5g}</td></tr>' for p in pairs)
     return f"""<h3>{metric} <small>Mean · {len(pairs)} pairs</small></h3>{bars}
         <div class="diff"><b>Δ {comp["mean_delta"]:+.5g}</b> &nbsp; {result} the required {direction} of more than {comp["margin"]:.5g}</div>
@@ -67,14 +67,13 @@ def _decision(row):
         {_details("Decision record · " + row["id"][:12], row)}</article>"""
 
 
-def render(project: Project) -> bytes:
+def render(project: Project, *, toolbar="", policy=POLICY, extra_css="", note="") -> bytes:
     queue = project.decisions.queue()
     plans = project.experiments.plans()
     runs = project.experiments.runs()
     datasets = project.datasets.list()
     name = h(project.name)
     timestamp = datetime.now(timezone.utc).strftime("%d %b %Y · %H:%M UTC")
-    css = files("trialweft").joinpath("report.css").read_text(encoding="utf-8")
     summary = " · ".join(f"{n} {single if n == 1 else plural}" for n, single, plural in (
         (len(plans), "study", "studies"), (len(runs), "run", "runs"),
         (len(datasets), "dataset version", "dataset versions")))
@@ -95,21 +94,30 @@ def render(project: Project) -> bytes:
     versions = ""
     for row in datasets:
         parents = "".join(f' · <a href="#data-{pid}">Parent {pid[:12]}</a>' for pid in row["parents"])
-        versions += f"""<article id="data-{row["id"]}"><h3>{h(row["name"])} <small>{row["file_count"]} {"file" if row["file_count"] == 1 else "files"} · {row["size"]:,} bytes</small></h3>
+        versions += f"""<article id="data-{row["id"]}"><h3>{h(row["name"])} <small>{h(str(row["file_count"]))} {"file" if row["file_count"] == 1 else "files"} · {row["size"]:,} bytes</small></h3>
             <p>{h(row["message"])}{parents}</p>{_details("Version · " + row["id"][:12], row)}</article>"""
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="{POLICY}">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>{name} · Trialweft</title><style>{css}</style></head>
-        <body><header><nav><b>{LOGO}Trialweft</b><a href="#decisions">Decisions</a>
-        <a href="#studies">Studies</a><a href="#data">Datasets</a></nav></header>
-        <main><div class="heading"><span>Research notebook</span><time>{timestamp}</time></div>
-        <h1>{name}</h1><p>{summary}</p>
+    body = f"""<div class="heading"><span>Research notebook</span><time>{timestamp}</time></div>
+        <h1>{name}</h1><p>{summary}</p>{note}
         <section id="decisions"><div class="heading"><span>Decisions · {len(queue)}</span>
         <small>Exploratory · No formal approval</small></div>{decisions}</section>
         <section id="studies"><div class="heading">Studies · {len(plans)}</div>{studies or '<p>No plans yet.</p>'}</section>
         <section id="data"><div class="heading">Dataset versions · {len(datasets)}</div>{versions or '<p>No datasets yet.</p>'}</section>
-        <footer>Trialweft &nbsp; / &nbsp; Local research snapshot · {timestamp}</footer></main></body></html>""".encode()
+        """
+    return page(project.name, body, timestamp=timestamp, toolbar=toolbar, policy=policy, extra_css=extra_css)
+
+
+def page(title, body, *, timestamp=None, toolbar="", policy=POLICY, extra_css=""):
+    css = files("trialweft").joinpath("report.css").read_text(encoding="utf-8")
+    footer = f"Research snapshot · {timestamp}" if timestamp else "Project workspace"
+    links = ('<a href="#decisions">Decisions</a><a href="#studies">Studies</a>'
+             '<a href="#data">Datasets</a>') if timestamp else ""
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="{policy}">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{h(title)} · Trialweft</title><style>{css}{extra_css}</style></head>
+        <body><header><nav><b>{LOGO}Trialweft</b>{links}</nav></header>{toolbar}
+        <main>{body}
+        <footer>Trialweft &nbsp; / &nbsp; {footer}</footer></main></body></html>""".encode()
 
 
 def export(project: Project, output: Path) -> dict:

@@ -1,3 +1,4 @@
+include compose.runtime.yaml compose.pip.yaml compose.ca.yaml docs/container_build.md
 include Dockerfile .dockerignore compose.yaml compose.https.yaml
 prune tests
 include tests/test_local_*.py tests/test_trialweft_*.py

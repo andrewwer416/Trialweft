@@ -11,6 +11,10 @@ services:
       - --project
       - /project
       - serve
+      - --workspace
+      - /workspace
+      - --imports
+      - /imports
       - --host
       - "${TRIALWEFT_HOST:?Set TRIALWEFT_HOST to the name on your certificate}"
       - --bind

@@ -193,3 +193,84 @@ def test_explicit_http_hostname_and_cli_warning(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "http://" in out and "no encryption or login" in out
     assert main([*args, "--require-password"]) == 2
+
+
+def post(http, path, body, **override):
+    headers = {"Origin": f"http://127.0.0.1:{http.server_port}", "X-Trialweft": "workspace",
+               "Content-Type": "application/zip" if path.endswith("/upload") else "application/json"}
+    headers.update(override)
+    conn = HTTPConnection(*http.server_address, timeout=5)
+    try:
+        conn.request("POST", path, body, headers)
+        response = conn.getresponse()
+        return response.status, response.read()
+    finally:
+        conn.close()
+
+
+def test_switch_projects_by_url_and_keep_mounted_project(tmp_path):
+    root = tmp_path / "workspace"
+    home = Project.init(tmp_path / "home", name="Original")
+    with running(home, 0, workspace=root) as http:
+        status, headers, page = fetch(http)
+        assert status == 200 and b"Import project" in page and b"New project" in page
+        assert "connect-src 'self'" in headers["Content-Security-Policy"]
+        created, data = post(http, "/projects", b'{"name":"A <new> study"}')
+        assert created == 201
+        url = json.loads(data)["url"]
+        assert b"<h1>A &lt;new&gt; study</h1>" in fetch(http, url)[2]
+        assert b"<h1>Original</h1>" in fetch(http)[2]
+        assert fetch(http, url + "/.trialweft/project.json")[0] == 404
+        assert fetch(http, "/projects/" + "0" * 32)[0] == 404
+        assert fetch(http, "/projects/../home")[0] == 404
+    with running(None, 0, workspace=root) as http:
+        assert b"Your projects" in fetch(http)[2]
+        assert url.encode() in fetch(http)[2] and fetch(http, url)[0] == 200
+    with running(home, 0) as http:
+        assert b"New project" not in fetch(http)[2]
+        assert post(http, "/projects", b'{"name":"hidden"}')[0] == 501
+
+
+def test_copy_from_inventory_or_browser_upload(tmp_path):
+    from io import BytesIO
+    from zipfile import ZipFile
+    source = tmp_path / "sources"
+    original = Project.init(source / "one", name="Server study")
+    archive = BytesIO()
+    with ZipFile(archive, "w") as output:
+        for path in original.root.iterdir():
+            output.write(path, path.relative_to(original.path))
+    with running(None, 0, workspace=tmp_path / "workspace", imports=source) as http:
+        page = fetch(http)[2]
+        assert b"Server study" in page
+        source_id = next(iter(http.web.sources()))[0]
+        assert source_id.encode() in page
+        assert post(http, "/projects/copy", b'{"source":"../sources/one"}')[0] == 400
+        payload = json.dumps({"source": source_id})
+        code, data = post(http, "/projects/copy", payload)
+        assert code == 201
+        url = json.loads(data)["url"]
+        original.path.rename(tmp_path / "moved")
+        assert b"<h1>Server study</h1>" in fetch(http, url)[2]
+        assert post(http, "/projects/copy", payload)[0] == 400
+        path = "/projects/upload"
+        assert post(http, path, b"broken")[0] == 400
+        assert post(http, path, archive.getvalue(), **{"X-Handoff-SHA256": "0" * 64})[0] == 400
+        code, data = post(http, path, archive.getvalue())
+        assert code == 201 and json.loads(data)["url"] != url
+        assert len(http.web.workspace.list()) == 2
+
+
+def test_write_auth_origin_and_limits(tmp_path, monkeypatch):
+    monkeypatch.setattr("trialweft.workspace.MAX_UPLOAD", 4)
+    body = b'{"name":"New"}'
+    with running(None, 0, workspace=tmp_path / "space", password="viewer-test-password") as http:
+        assert post(http, "/projects", body)[0] == 401
+        login = "Basic " + b64encode(b"trialweft:viewer-test-password").decode()
+        for headers, status in [({"Origin": "http://other.example"}, 403), ({"Host": "invalid"}, 421),
+                                ({"X-Trialweft": ""}, 403), ({"Content-Type": "text/plain"}, 400)]:
+            assert post(http, "/projects", body, Authorization=login, **headers)[0] == status
+        assert post(http, "/projects/upload", b"12345", Authorization=login)[0] == 413
+        assert post(http, "/projects", b'{"name":"X","path":"y"}', Authorization=login)[0] == 400
+        assert http.web.workspace.list() == []
+        assert post(http, "/projects", body, Authorization=login)[0] == 201

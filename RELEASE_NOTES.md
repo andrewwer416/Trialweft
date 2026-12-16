@@ -1,3 +1,9 @@
+# Trialweft 0.4.0b4
+
+[Manage several projects in the browser](docs/server.md#display-your-own-project). Create a notebook, import a verified copy from a ZIP or server folder, and switch projects by URL. The default Compose deployment now allows writes to a new persistent workspace. Anyone who can reach its HTTP port can read, create and import projects. Keep it private or enable HTTPS with login. Existing project mounts stay read-only.
+
+[Compose runtime settings](docs/container_build.md) support a prebuilt image, configurable build context and optional pip configuration and CA secrets. To upgrade an existing checkout, rebuild the image once. Keep the existing Compose project name and HTTPS settings.
+
 # Trialweft 0.4.0b3
 
 Run `docker compose up -d` on a trusted network and open `http://myserver:15002/`. The default report uses synthetic data. [Mount an existing project read-only](docs/server.md#display-your-own-project) or [enable HTTPS and password login](docs/server.md#optional-https-with-compose).

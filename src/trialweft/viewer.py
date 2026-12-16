@@ -1,4 +1,4 @@
-"""Serve a live project or an explicit, in-memory selection of generated pages."""
+"""Serve a workspace, a single project or selected read-only exports."""
 
 from base64 import b64encode
 from getpass import getpass
@@ -7,7 +7,8 @@ from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from ipaddress import IPv4Address
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
+from tempfile import TemporaryFile
 import os
 from pathlib import Path
 import re
@@ -15,7 +16,7 @@ import socket
 import ssl
 import sys
 
-from researchflow.hashing import read_file, read_json, sha
+from researchflow.hashing import canonical, read_file, read_json, sha
 
 POLICY = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 _LOCAL = {"127.0.0.1", "localhost"}
@@ -25,10 +26,12 @@ _PAGE_LIMIT = 128 * 1024 * 1024
 
 def register(commands):
     cmd = commands.add_parser("serve", help="View a project, library or review in a browser",
-                              description="Read-only viewer. Use --host 0.0.0.0 for private LAN HTTP or add --cert and --key for HTTPS.")
+                              description="Add --workspace DIR to manage projects. Use --host 0.0.0.0 for private LAN HTTP or add --cert and --key for HTTPS.")
     pages = cmd.add_mutually_exclusive_group()
     pages.add_argument("--html", type=Path, help="One trusted Trialweft HTML export, such as a legacy review")
     pages.add_argument("--library", type=Path, help="A generated graph refresh directory")
+    pages.add_argument("--workspace", type=Path, help="Persistent directory for creating and importing projects in the browser")
+    cmd.add_argument("--imports", type=Path, help="Directory of trusted project folders available to copy into --workspace")
     cmd.add_argument("--port", type=int, default=15002, help="Listening port (default 15002, 0 picks a free port)")
     cmd.add_argument("--local-port", type=int, help="Browser port if different from the remote SSH forwarding port")
     cmd.add_argument("--host", default="127.0.0.1",
@@ -146,7 +149,7 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
-    def do_GET(self):
+    def _authorize(self):
         viewer = self.server
         hosts = self.headers.get_all("Host", [])
         if len(hosts) != 1 or not _allowed_host(viewer, hosts[0].lower(), self.connection.getsockname()[0]):
@@ -160,7 +163,20 @@ class _Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-        if viewer.pages:
+        return True
+
+    def do_GET(self):
+        if not self._authorize():
+            return
+        viewer = self.server
+        if viewer.web:
+            try:
+                data = viewer.web.view(self.path)
+            except KeyError:
+                return self.send_error(404)
+            except (ValueError, TypeError, OSError, AttributeError, RecursionError):
+                return self.send_error(503, "Project data could not be checked")
+        elif viewer.pages:
             data = viewer.pages.get(self.path)
             if data is None:
                 return self.send_error(404)
@@ -172,23 +188,86 @@ class _Handler(BaseHTTPRequestHandler):
                 return self.send_error(503, "Project data could not be checked")
         else:
             return self.send_error(404)
-        self.send_response(200)
         kind = "application/json" if self.path.endswith(".json") else "text/html"
+        self._reply(200, data, kind)
+
+    def _reply(self, status, data, kind="application/json"):
+        self.send_response(status)
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", viewer.policy + "; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", self.server.policy + "; frame-ancestors 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(data)
 
+    def do_POST(self):
+        if not self._authorize():
+            return
+        viewer = self.server
+        if not viewer.web:
+            return self.send_error(501)
+        from .workspace import MAX_UPLOAD
+        routes = {"/projects": "name", "/projects/copy": "source", "/projects/upload": "archive"}
+        field = routes.get(self.path)
+        if not field:
+            return self.send_error(404)
+        scheme = "https" if viewer.tls else "http"
+        origin = f"{scheme}://{self.headers['Host'].lower()}"
+        if (self.headers.get_all("Origin") != [origin]
+                or self.headers.get_all("X-Trialweft") != ["workspace"]):
+            return self._reply(403, canonical({"error": "Submit this form from the project viewer."}))
+        kind = "application/zip" if field == "archive" else "application/json"
+        sizes = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or len(self.headers.get_all("X-Handoff-SHA256", [])) > 1
+                or len(sizes) != 1 or not re.fullmatch("[0-9]{1,10}", sizes[0])
+                or self.headers.get_all("Content-Type") != [kind]):
+            return self._reply(400, canonical({"error": "Invalid upload headers."}))
+        size = int(sizes[0])
+        if size > (MAX_UPLOAD if field == "archive" else 4096):
+            return self._reply(413, canonical({"error": "Upload exceeds the size limit."}))
+        if not viewer.writer.acquire(blocking=False):
+            return self._reply(409, canonical({"error": "Another project is being saved. Try again shortly."}))
+        try:
+            key = self._write_project(field, size)
+        except ValueError as exc:
+            return self._reply(400, canonical({"error": str(exc)[:200]}))
+        except (KeyError, OSError, TypeError, RecursionError, AttributeError, ArithmeticError, IndexError):
+            return self._reply(400, canonical({"error": "Could not save the project. Check the source and workspace permissions."}))
+        finally:
+            viewer.writer.release()
+        self._reply(201, canonical({"url": f"/projects/{key}"}))
+
+    def _write_project(self, field, size):
+        web = self.server.web
+        expected = self.headers.get("X-Handoff-SHA256")
+        if field == "archive":
+            with TemporaryFile(dir=web.root) as stream:
+                while size:
+                    chunk = self.rfile.read(min(size, 256 * 1024))
+                    if not chunk:
+                        raise ValueError("Incomplete upload")
+                    stream.write(chunk)
+                    size -= len(chunk)
+                stream.seek(0)
+                return web.workspace.import_zip(stream, expected=expected)
+        data = self.rfile.read(size)
+        doc = read_json(data)
+        if len(data) != size or not isinstance(doc, dict) or set(doc) != {field} or not isinstance(doc[field], str):
+            raise ValueError("Invalid project request")
+        if field == "name":
+            return web.workspace.create(doc[field])
+        return web.copy(doc[field], expected)
+
 
 def server(project, port, *, host="127.0.0.1", local_port=None, cert=None, key=None,
-           password=None, html=None, library=None, bind=None):
+           password=None, html=None, library=None, bind=None, workspace=None, imports=None):
     if not 0 <= port <= 65535 or local_port is not None and not 1 <= local_port <= 65535:
         raise ValueError("Choose port 0–65535 and a local port of 1–65535")
-    if sum(item is not None for item in (project, html, library)) != 1:
+    if imports is not None and workspace is None:
+        raise ValueError("--imports needs --workspace")
+    if sum((project is not None or workspace is not None, html is not None, library is not None)) != 1:
         raise ValueError("Choose one project, HTML export or library")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}", host):
         raise ValueError("Use an IPv4 address or DNS hostname without a scheme or port")
@@ -213,7 +292,12 @@ def server(project, port, *, host="127.0.0.1", local_port=None, cert=None, key=N
             raise ValueError("Use a viewer password of 16–256 printable ASCII characters without spaces")
         authorization = b"Basic " + b64encode(("trialweft:" + password).encode())
     pages = _pages(html, library)
+    web = None
     policy = _script_policy() if pages else POLICY
+    if workspace is not None:
+        from .project_web import ProjectWeb
+        web = ProjectWeb(workspace, project, imports)
+        policy = web.policy
     if bind is not None:
         address = str(IPv4Address(bind))
     elif host in _LOCAL:
@@ -224,6 +308,7 @@ def server(project, port, *, host="127.0.0.1", local_port=None, cert=None, key=N
         except socket.gaierror as exc:
             raise ValueError("Cannot resolve --host here. Specify the server IPv4 address with --bind") from exc
     http = _Viewer((address, port), _Handler)
+    http.web, http.writer = web, Lock()
     http.host, http.tls, http.authorization = host, tls, authorization
     http.browser_port = local_port or http.server_port
     http.project, http.pages, http.policy = project, pages, policy
@@ -253,7 +338,8 @@ def serve(project, port, *, require_password=False, password_file=None, **option
         elif IPv4Address(http.server_address[0]).is_loopback:
             print("Warning: listening on loopback only. Set --bind to a reachable server IPv4 address.", flush=True)
         if host not in _LOCAL and not http.tls:
-            print("Warning: HTTP has no encryption or login. Anyone who can connect can read this report.", flush=True)
+            access = "read, create and import projects" if http.web else "read this report"
+            print(f"Warning: HTTP has no encryption or login. Anyone who can connect can {access}.", flush=True)
             if host == "0.0.0.0":
                 name = "<server-name-or-ip>"
         if http.authorization:

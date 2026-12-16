@@ -1,3 +1,9 @@
+# Trialweft 0.4.0b3
+
+Run `docker compose up -d` on a trusted network and open `http://myserver:15002/`. The default report uses synthetic data. [Mount an existing project read-only](docs/server.md#display-your-own-project) or [enable HTTPS and password login](docs/server.md#optional-https-with-compose).
+
+The CLI still defaults to loopback. Using `--host` without certificates now exposes unauthenticated HTTP. Existing HTTPS commands continue to require login. Check network access before serving private reports.
+
 # Trialweft 0.4.0b2
 
 [Host a project on your own server](docs/server.md) and open it by name and port from your browser. Direct access uses HTTPS and a viewer password. The default listener remains on loopback. Use `--local-port` for SSH forwarding when ports differ. A private password file supports unattended startup.

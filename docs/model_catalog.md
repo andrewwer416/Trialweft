@@ -34,7 +34,7 @@ trialweft models setup model-setup --mode catalog \
 
 Use the richer catalog format below to supply per-model endpoints and variants. A model overriding a credentialed provider endpoint must supply its own explicit key variable or an empty `key_env` for no authentication.
 
-For a [headless server](server.md#choose-what-to-display), use `trialweft serve --html model-setup/index.html` with the HTTPS options. Transfer the downloaded `selections.json` back to the server before configuring the profile.
+For a [headless server](server.md#choose-what-to-display), use `trialweft serve --html model-setup/index.html` with your server options. Transfer the downloaded `selections.json` back to the server before configuring the profile.
 
 1. Open `model-setup/index.html` in a browser. The page works offline. Inspect the endpoint, model ID and key variable displayed for each choice. All components start off.
 2. Choose a model and variant for each desired component. A variant may change reasoning effort, thinking or both. Use only options your server and chosen model support. The word **default** means that model's catalog defaults.

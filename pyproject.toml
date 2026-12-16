@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trialweft"
-version = "0.4.0b2"
+version = "0.4.0b3"
 description = "Version research datasets, capture paired experiments and trace exploratory decisions"
 readme = "README.md"
 license = "MIT"

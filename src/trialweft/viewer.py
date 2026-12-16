@@ -25,14 +25,14 @@ _PAGE_LIMIT = 128 * 1024 * 1024
 
 def register(commands):
     cmd = commands.add_parser("serve", help="View a project, library or review in a browser",
-                              description="Read-only viewer. For direct HTTPS use --host NAME --cert CHAIN --key KEY.")
+                              description="Read-only viewer. Use --host 0.0.0.0 for private LAN HTTP or add --cert and --key for HTTPS.")
     pages = cmd.add_mutually_exclusive_group()
     pages.add_argument("--html", type=Path, help="One trusted Trialweft HTML export, such as a legacy review")
     pages.add_argument("--library", type=Path, help="A generated graph refresh directory")
     cmd.add_argument("--port", type=int, default=15002, help="Listening port (default 15002, 0 picks a free port)")
     cmd.add_argument("--local-port", type=int, help="Browser port if different from the remote SSH forwarding port")
     cmd.add_argument("--host", default="127.0.0.1",
-                     help="Browser hostname or IPv4 address. Direct access requires --cert, --key and a password")
+                     help="Browser hostname or IPv4 address (default 127.0.0.1). HTTP is public to anyone who can connect")
     cmd.add_argument("--bind", type=IPv4Address,
                      help="Listen on this IPv4 address instead of resolving --host on the server")
     cmd.add_argument("--password-file", type=Path,
@@ -86,6 +86,28 @@ def _authority(host, port, tls):
     return host if port == (443 if tls else 80) else f"{host}:{port}"
 
 
+def _allowed_host(viewer, authority, local_ip):
+    port = viewer.browser_port
+    if viewer.host != "0.0.0.0" or viewer.tls:
+        names = _LOCAL if viewer.host in _LOCAL else {viewer.host}
+        if viewer.host == "0.0.0.0":
+            names = {local_ip}
+        return any(authority == _authority(name, port, viewer.tls) for name in names)
+
+    # Docker forwards to a container IP. The browser names the host machine.
+    # Accept short and .local LAN names or IPv4 literals. Other domains need --host.
+    name = authority.partition(":")[0]
+    if authority != _authority(name, port, False):
+        return False
+    if re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.local)?", name):
+        return True
+    try:
+        IPv4Address(name)
+    except ValueError:
+        return False
+    return True
+
+
 class _Viewer(ThreadingHTTPServer):
     def __init__(self, *args):
         self.slots = BoundedSemaphore(16)
@@ -127,12 +149,8 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         viewer = self.server
         hosts = self.headers.get_all("Host", [])
-        names = _LOCAL if viewer.host in _LOCAL else {viewer.host}
-        if viewer.host == "0.0.0.0":
-            names = {self.connection.getsockname()[0]}
-        allowed = {_authority(name, viewer.browser_port, viewer.tls) for name in names}
-        if len(hosts) != 1 or hosts[0].lower() not in allowed:
-            return self.send_error(421, "Use the browser address printed by Trialweft")
+        if len(hosts) != 1 or not _allowed_host(viewer, hosts[0].lower(), self.connection.getsockname()[0]):
+            return self.send_error(421, "Check the browser port and use --host for a full domain name")
         if viewer.authorization is not None:
             auth = self.headers.get_all("Authorization", [])
             if len(auth) != 1 or not compare_digest(auth[0].encode("latin-1"), viewer.authorization):
@@ -175,18 +193,20 @@ def server(project, port, *, host="127.0.0.1", local_port=None, cert=None, key=N
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}", host):
         raise ValueError("Use an IPv4 address or DNS hostname without a scheme or port")
     host = host.lower()
-    if (cert is None) != (key is None) or host not in _LOCAL and cert is None:
-        raise ValueError("Direct access requires --cert and --key. For SSH omit --host and forward the port")
+    if (cert is None) != (key is None):
+        raise ValueError("HTTPS requires both --cert and --key")
     if local_port is not None and host not in _LOCAL:
         raise ValueError("--local-port is for loopback SSH forwarding only")
-    if bind is not None and host in _LOCAL | {"0.0.0.0"}:
+    if bind is not None and host in _LOCAL:
         raise ValueError("With --bind, specify the server name or address used by your browser in --host")
     tls = None
     if cert is not None:
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(cert, key)
-    if host not in _LOCAL and password is None:
-        raise ValueError("Direct access requires a viewer password")
+    if host not in _LOCAL and tls is not None and password is None:
+        raise ValueError("Direct HTTPS requires a viewer password")
+    if host not in _LOCAL and tls is None and password is not None:
+        raise ValueError("Use HTTPS for password login over the network")
     authorization = None
     if password is not None:
         if not re.fullmatch(r"[!-~]{16,256}", password):
@@ -217,6 +237,8 @@ def serve(project, port, *, require_password=False, password_file=None, **option
         if password_file.stat().st_mode & 0o077:
             raise ValueError("Keep the viewer password file private (chmod 600)")
         password = read_file(password_file, limit=258).decode("ascii").removesuffix("\n").removesuffix("\r")
+    if require_password and host not in _LOCAL and not options.get("cert"):
+        raise ValueError("Use HTTPS for password login over the network")
     direct = host not in _LOCAL and options.get("cert") and options.get("key")
     if (require_password or direct) and password is None:
         if not sys.stdin.isatty():
@@ -230,6 +252,10 @@ def serve(project, port, *, require_password=False, password_file=None, **option
             print(f"ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:{http.browser_port}:127.0.0.1:{http.server_port} user@host", flush=True)
         elif IPv4Address(http.server_address[0]).is_loopback:
             print("Warning: listening on loopback only. Set --bind to a reachable server IPv4 address.", flush=True)
+        if host not in _LOCAL and not http.tls:
+            print("Warning: HTTP has no encryption or login. Anyone who can connect can read this report.", flush=True)
+            if host == "0.0.0.0":
+                name = "<server-name-or-ip>"
         if http.authorization:
             print("Sign in as trialweft with your viewer password.", flush=True)
         print(f"Open {scheme}://{_authority(name, http.browser_port, http.tls)}/ in your browser. Ctrl+C stops the viewer.", flush=True)

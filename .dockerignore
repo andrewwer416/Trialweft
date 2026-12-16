@@ -1,0 +1,11 @@
+**
+!pyproject.toml
+!README.md
+!LICENSE
+!src/trialweft/*.py
+!src/trialweft/*.css
+!src/trialweft/*.html
+!src/trialweft/*.js
+!src/researchflow/*.py
+!src/researchflow/*.html
+!src/researchflow/adapters/*.py

@@ -103,7 +103,8 @@ def test_allowlisted_library_and_changed_receipt(tmp_path):
 
 
 @pytest.mark.parametrize("options", [
-    {"host": "0.0.0.0"}, {"host": "192.0.2.10"}, {"host": "https://example.org"},
+    {"host": "0.0.0.0", "local_port": 15005}, {"host": "https://example.org"},
+    {"host": "192.0.2.10", "password": "temporary-viewer-password"},
     {"host": "localhost:9000"}, {"cert": "cert.pem"}, {"key": "key.pem"},
     {"bind": "0.0.0.0"}, {"local_port": 0}, {"local_port": 65536}, {"password": "weak"},
 ])
@@ -164,3 +165,31 @@ def test_service_password_file(tmp_path, monkeypatch, capsys):
     assert "temporary-viewer-password" not in output.out + output.err
     path.write_text("short")
     assert main(args) == 2 and len(seen) == 1
+
+
+def test_http_container_accepts_lan_names_and_checks_the_port(tmp_path):
+    project = Project.init(tmp_path, name="LAN study")
+    with running(project, 0, host="0.0.0.0", bind="127.0.0.1") as http:
+        port = http.server_port
+        for name in ("myserver", "lab-server", "MyServer.local", "localhost", "192.168.1.20"):
+            status, headers, body = fetch(http, host=f"{name}:{port}")
+            assert status == 200 and b"LAN study" in body
+            assert "WWW-Authenticate" not in headers
+        for name in ("bad.example.org", "user@host", "host:80", "bad.local.example", "256.1.1.1", "host/"):
+            assert fetch(http, host=f"{name}:{port}")[0] == 421
+        assert fetch(http, host=f"myserver:{port + 1}")[0] == 421
+        assert fetch(http, "/.trialweft/project.json", host=f"myserver:{port}")[0] == 404
+
+
+def test_explicit_http_hostname_and_cli_warning(tmp_path, monkeypatch, capsys):
+    project = Project.init(tmp_path)
+    with running(project, 0, host="lab.example.org", bind="127.0.0.1") as http:
+        assert fetch(http, host=f"lab.example.org:{http.server_port}")[0] == 200
+        assert fetch(http, host=f"other:{http.server_port}")[0] == 421
+    monkeypatch.delenv("TRIALWEFT_VIEWER_PASSWORD", raising=False)
+    monkeypatch.setattr("trialweft.viewer._Viewer.serve_forever", lambda self: None)
+    args = ["--project", str(tmp_path), "serve", "--host", "0.0.0.0", "--bind", "127.0.0.1", "--port", "0"]
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert "http://" in out and "no encryption or login" in out
+    assert main([*args, "--require-password"]) == 2

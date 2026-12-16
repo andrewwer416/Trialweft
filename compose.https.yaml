@@ -1,0 +1,25 @@
+services:
+  trialweft:
+    volumes:
+      - type: bind
+        source: "${TRIALWEFT_TLS_DIR:?Set TRIALWEFT_TLS_DIR to your private TLS directory}"
+        target: /tls
+        read_only: true
+        bind:
+          create_host_path: false
+    command:
+      - --project
+      - /project
+      - serve
+      - --host
+      - "${TRIALWEFT_HOST:?Set TRIALWEFT_HOST to the name on your certificate}"
+      - --bind
+      - "0.0.0.0"
+      - --port
+      - "${TRIALWEFT_PORT:-15002}"
+      - --cert
+      - /tls/fullchain.pem
+      - --key
+      - /tls/server.key
+      - --password-file
+      - /tls/viewer-password

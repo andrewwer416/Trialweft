@@ -12,6 +12,16 @@ Trialweft is an MIT-licensed Python package for tracking research decisions. Kee
 | Bring an existing project into Trialweft | [Migration guide](docs/legacy.md) |
 | Connect existing GitLab, MLflow, storage or model endpoints | [Integrations](INTEGRATIONS.md) · [Model catalog](docs/model_catalog.md) |
 
+## Start the viewer with Docker
+
+From the repository root on a trusted network, run
+
+```bash
+docker compose up -d
+```
+
+Open **http://myserver:15002/** using your server name or IPv4 address. The built-in demo works immediately. To display your project, put `TRIALWEFT_PROJECT=/absolute/path/to/project` in `.env` and run the same command again. The default viewer publishes unencrypted HTTP without a login. Anyone who can reach the port can read the report. See [server setup and optional HTTPS](docs/server.md).
+
 ## Before you start
 
 **Local notebook and SDK** require Linux, Python 3.11 and a private writable directory on a filesystem supporting hard links, file locking and Linux `renameat2` with no replacement. Use local disk for the project. Plan for a copy of each unique input file plus space for restore and handoff. Git is optional for automatic commit and working tree capture. The base wheel has no third-party runtime dependencies.
@@ -31,7 +41,7 @@ Trialweft is an MIT-licensed Python package for tracking research decisions. Kee
 
 ## Try a complete study
 
-Clone the repository and install in a fresh environment. If you already have a checkout or unpacked source distribution, start in its root and skip the first two commands. Building from source requires setuptools 80.9.0. For an offline install, use the built wheel with `pip install --no-index /path/to/trialweft-0.4.0b2-py3-none-any.whl` instead of the source install.
+Clone the repository and install in a fresh environment. If you already have a checkout or unpacked source distribution, start in its root and skip the first two commands. Building from source requires setuptools 80.9.0. For an offline install, use the built wheel with `pip install --no-index /path/to/trialweft-0.4.0b3-py3-none-any.whl` instead of the source install.
 
 ```bash
 git clone https://github.com/andrewwer416/Trialweft.git
@@ -48,7 +58,7 @@ Open `retrieval.html` locally. The synthetic study saves two versions of a ranki
 
 For a live view on this machine, run `trialweft --project trialweft-demo serve` and open the printed URL. Reload to recheck the project. Stop with Ctrl+C.
 
-**On a headless server**, [host the project over HTTPS](docs/server.md) and open `https://lab.example.org:15002/` from your computer. The read-only viewer supports a private hostname, password login and unattended startup. You can also [forward a local port over SSH](docs/server.md#ssh-forwarding).
+For remote access without Docker, [run the CLI viewer on the server](docs/server.md#run-directly-with-python) or [forward a local port over SSH](docs/server.md#ssh-forwarding).
 
 ## Recover an older project
 

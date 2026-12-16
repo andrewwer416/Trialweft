@@ -1,3 +1,4 @@
+include Dockerfile .dockerignore compose.yaml compose.https.yaml
 prune tests
 include tests/test_local_*.py tests/test_trialweft_*.py
 include SETUP.md CONTRIBUTING.md INTEGRATIONS.md SECURITY.md RELEASE_NOTES.md

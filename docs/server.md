@@ -1,16 +1,72 @@
 # Host Trialweft on a headless server
 
-Run Trialweft where your project lives. From your laptop open **https://lab.example.org:15002/**, sign in and refresh to see new runs, datasets and decisions. Your laptop needs only a browser. No SSH session or Trialweft account is needed for direct access.
+## Start with Docker Compose
 
-This is a read-only viewer for one researcher on a private network or VPN. Anyone with the viewer password can read the whole displayed report. Continue to run experiments, import evidence and apply decisions with the server CLI.
+On a server with Docker Engine and the Compose plugin, run this from the Trialweft repository root. The first build needs access to the Python 3.11 slim image and the setuptools package. No Python installation on the host, TLS certificate, password, SSH tunnel or hostname setting is required for this workflow.
 
-## Start the server
+```bash
+docker compose up -d
+```
 
-1. [Install Trialweft](../SETUP.md) on the Linux server. Check `trialweft --version` for 0.4.0b2 or newer. To update an earlier Git checkout, run `git pull --ff-only` in the checkout and repeat the source install in a fresh environment. Keep the same project directory.
-2. Choose a name your laptop resolves to a reachable server IPv4 address. Allow the selected TCP port from your workstation or VPN under your network policy. Trialweft leaves DNS and firewall settings alone.
-3. Use a PEM certificate chain valid for that name and trusted by your browser, plus its matching private key readable by the service account. Keep the key outside the repository and project. If you have no certificate, [use SSH forwarding](#ssh-forwarding) to try the viewer immediately.
+Open **http://myserver:15002/** on your computer. Use the server's existing short name, a name like `myserver.local`, or the server's IPv4 address in place of `myserver`. The name must resolve on **your computer**. The default page shows **Evidence retrieval**, a synthetic study bundled with the image. Select **Paired results** to check the report.
 
-On the server replace the example hostname, project directory and certificate paths. The project directory contains `.trialweft`. For the setup example, use `"$work/retrieval"` in the same shell as the demo.
+**Use a trusted network.** The default publishes TCP 15002 on all IPv4 interfaces. HTTP has no login or encryption. Anyone who can connect can read the report. Restrict the [published port](https://docs.docker.com/engine/network/port-publishing/) to your workstation or private network before selecting private data. [HTTPS with login](#optional-https-with-compose) is available on the same port.
+
+The viewer is read-only. Run experiments and apply decisions through the CLI on the server, then refresh the browser. The container runs in the background and restarts with Docker unless explicitly stopped.
+
+## Display your own project
+
+Use the absolute path **on the Docker host** to the project directory containing `.trialweft`. For example, to switch from the demo to an existing study, add this line to `.env` beside `compose.yaml`. This file is ignored by Git.
+
+```dotenv
+TRIALWEFT_PROJECT=/srv/studies/retrieval
+```
+
+Run `docker compose up -d` again. Check the project title in your browser. Trialweft [mounts the directory read-only](https://docs.docker.com/engine/storage/bind-mounts/#use-a-read-only-bind-mount). It never imports the project into the image. Remove the setting and rerun the command to return to the demo. If you need a project first, follow the [CLI walkthrough](../SETUP.md#3-verify-the-install-and-run-the-example).
+
+Other optional settings for `.env` follow. Only set the ones you need.
+
+| Setting | Default | When to change it |
+| --- | --- | --- |
+| `TRIALWEFT_HOST` | Short names, single-label `.local` names and IPv4 addresses | Set an exact browser name such as `research.example.org` to use a full domain name. Omit the scheme and port. |
+| `TRIALWEFT_BIND` | `0.0.0.0` | Limit publishing to one server IPv4 interface. Use `127.0.0.1` for access from the server itself. |
+| `TRIALWEFT_PORT` | `15002` | Choose another free port above 1024 and use the same port in the browser. |
+| `TRIALWEFT_UID` and `TRIALWEFT_GID` | `1000` and `1000` | Match the project owner's numeric user and group IDs on standard Linux Docker. Check with `id -u` and `id -g` as that user. With rootless Docker, use `0` for both to read a project owned by the daemon user. Keep project permissions private. |
+
+After editing `.env`, apply changes with `docker compose up -d`. Use `docker compose ps` and `docker compose logs --tail 30 trialweft` to check startup. Stop with `docker compose down`. For a source update, run `git pull --ff-only` followed by `docker compose up -d --build`. For HTTPS, use the two-file command below for updates too.
+
+## Optional HTTPS with Compose
+
+Use this option for a private server with a browser-trusted certificate and a viewer login. Prepare a dedicated private directory outside the repository and project containing
+
+- `fullchain.pem` with the PEM certificate chain for the browser hostname.
+- `server.key` with the matching PEM private key, readable without a prompt.
+- `viewer-password` with one unique password of 16–256 printable ASCII characters without spaces. Use file mode 600. Keep the key private too.
+
+The container user needs read access to these files. Set the following in `.env`, substituting your hostname and directory.
+
+```dotenv
+TRIALWEFT_HOST=research.example.org
+TRIALWEFT_TLS_DIR=/srv/trialweft-tls
+```
+
+```bash
+docker compose -f compose.yaml -f compose.https.yaml up -d
+```
+
+Open **https://research.example.org:15002/** and sign in as **trialweft** using the viewer password. The override switches the listener to HTTPS. Keep using both files for every `up` command. Running plain `docker compose up -d` switches back to unauthenticated HTTP. To keep HTTPS selected on Linux, set `COMPOSE_FILE=compose.yaml:compose.https.yaml` in `.env` and use the ordinary commands. Restart the container after replacing certificate or password files.
+
+## Run directly with Python
+
+[Install Trialweft](../SETUP.md) 0.4.0b3 or newer on the server. To serve HTTP on a trusted network without Docker, run
+
+```bash
+trialweft --project /srv/studies/retrieval serve --host 0.0.0.0 --port 15002
+```
+
+Use **http://myserver:15002/** as above. Omitting `--host` keeps the CLI on loopback. For a specific browser hostname use `--host research.example.org`. If the server resolves it differently, add `--bind` with the server's private IPv4 address.
+
+For direct HTTPS with a password, use the certificate paths for your server.
 
 ```bash
 trialweft --project /srv/studies/retrieval serve \
@@ -18,15 +74,11 @@ trialweft --project /srv/studies/retrieval serve \
   --cert /etc/trialweft/fullchain.pem --key /etc/trialweft/server.key
 ```
 
-Set a unique viewer password when prompted. Use 16–256 printable ASCII characters without spaces. In the browser enter the **full HTTPS URL** printed by Trialweft. The username is **trialweft**. Use the password you just chose. Stop the foreground viewer with Ctrl+C.
-
-- **Different network interfaces.** By default Trialweft resolves `--host` on the server and listens on that address. If only your laptop resolves the name, or the server resolves it to loopback, add `--bind 192.0.2.10` with the server's actual private IPv4 address. Use `--bind 0.0.0.0` only if you intend to listen on every IPv4 interface. Keep `--host lab.example.org` for the browser.
-- **Hostname without a port.** HTTPS uses 443 by default. If your organization already provides an HTTPS gateway, it can publish the viewer at the root of a dedicated hostname. Configure its upstream to use HTTPS, verify the certificate and send the exact upstream Host including the viewer port and the viewer Authorization header. Keep the viewer private and run Trialweft unprivileged.
-- **Access control.** Direct connections require HTTPS and a login. [HTTP Basic credentials](https://datatracker.ietf.org/doc/html/rfc7617#section-4) depend on transport encryption. Do not bypass certificate warnings or expose this personal viewer to the public internet.
+Set a unique viewer password when prompted and sign in as **trialweft** at the printed HTTPS URL. Network password login requires HTTPS to protect [HTTP Basic credentials](https://datatracker.ietf.org/doc/html/rfc7617#section-4). Stop foreground commands with Ctrl+C.
 
 ## Keep running after logout
 
-For Linux with a systemd user manager, use the following example. Adapt all paths and the hostname. Use the absolute path from `command -v trialweft` in the activated environment. Ensure the service can read the certificate, private key and project without an interactive prompt. Stop the foreground viewer first.
+Compose already runs in the background. For direct Python HTTPS on Linux with a systemd user manager, use the following example. Adapt all paths and the hostname. Use the absolute path from `command -v trialweft` in the activated environment. Ensure the service can read the certificate, private key and project without an interactive prompt. Stop the foreground viewer first.
 
 Create a private password file once on the server. The example uses Bash and refuses to overwrite an existing file. An approved secret manager can instead supply a private one-line file.
 
@@ -114,8 +166,10 @@ Keep both terminals open and visit **http://127.0.0.1:15002/** on your laptop. S
 
 | Symptom | What to check |
 | --- | --- |
+| Demo appears instead of your project | Check `TRIALWEFT_PROJECT` in `.env`, then run `docker compose up -d` to recreate the service. |
+| Permission denied or restarting container | Check the mount path and numeric IDs above. Inspect `docker compose logs --tail 30 trialweft`. |
 | Connection refused or timed out | Check the service status and `ss -ltn 'sport = :15002'` on the server. Verify the address, name resolution, VPN and allowed TCP port from the laptop. |
 | Certificate error | Use the exact hostname covered by the certificate. Check its chain, expiry and your browser's trust settings. |
-| HTTP 421 | The browser's hostname or port differs from the configured one. Use the printed URL. |
+| HTTP 421 | Check the port. For a full domain name set `TRIALWEFT_HOST` in Compose or `--host` in the CLI. |
 | Repeated login prompt | Use username `trialweft`. A password file takes precedence over `TRIALWEFT_VIEWER_PASSWORD`, which also enables login on loopback. Restart after rotating secrets. |
 | HTTP 503 | Trialweft could not validate the project. Run `trialweft --project /srv/studies/retrieval status` as the same account and check access to project files. |

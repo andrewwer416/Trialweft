@@ -1,19 +1,17 @@
-FROM python:3.11-slim AS build
+ARG TRIALWEFT_PYTHON_IMAGE=python:3.11-slim
+FROM ${TRIALWEFT_PYTHON_IMAGE} AS build
 WORKDIR /build
 COPY pyproject.toml README.md LICENSE ./
 COPY src/ src/
-# Never copy index credentials or internal certificates into the build context.
-# Suppress pip output on private builds, including error text containing URLs.
+COPY docker/install.py /build/install.py
+# Non-secret flags ensure the private build cannot reuse a public pip layer.
+ARG TRIALWEFT_OFFLINE=0
+ARG REQUIRE_PIP_CONFIG
+ARG REQUIRE_PIP_CA
 RUN --mount=type=secret,id=pip_config --mount=type=secret,id=pip_ca \
-    set -eu; \
-    if [ -f /run/secrets/pip_config ]; then export PIP_CONFIG_FILE=/run/secrets/pip_config; fi; \
-    if [ -f /run/secrets/pip_ca ]; then export PIP_CERT=/run/secrets/pip_ca; fi; \
-    set -- python -m pip install --disable-pip-version-check --no-cache-dir --no-input --no-deps --prefix=/install .; \
-    if [ -f /run/secrets/pip_config ] || [ -f /run/secrets/pip_ca ]; then \
-        "$@" >/dev/null 2>&1 || { echo "Private pip build failed. Check index access, CA trust and the pinned build dependencies." >&2; exit 1; }; \
-    else "$@"; fi
+    python /build/install.py
 
-FROM python:3.11-slim
+FROM ${TRIALWEFT_PYTHON_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY --from=build /install/ /usr/local/
 # A fresh Docker volume inherits the mount point mode. Projects have private subdirectories.

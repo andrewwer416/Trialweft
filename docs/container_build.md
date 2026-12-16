@@ -47,6 +47,44 @@ For a public CA, omit the CA export and `-f compose.ca.yaml`. For a custom CA al
 
 The Dockerfile mounts [BuildKit secrets](https://docs.docker.com/build/building/secrets/) only during the pip installation step. It sets `PIP_CONFIG_FILE` and `PIP_CERT` for that step and suppresses pip output when secrets are present. Keep credentials out of command arguments, build arguments, Compose files, `.env` and image tags. Only build trusted source with these secrets. If pulling the Python base image requires a private registry CA, configure that trust on the Docker builder separately.
 
+## Diagnose a failed build
+
+If you normally use `.env`, put **both** lines below in it and run the commands from the checkout directory. Supply the path on the build machine. If you already have `COMPOSE_FILE`, append `:compose.pip.yaml` to its existing value so you keep any HTTPS settings.
+
+```dotenv
+COMPOSE_FILE=compose.yaml:compose.pip.yaml
+TRIALWEFT_PIP_CONFIG=/srv/private/pip.conf
+```
+
+For a private CA, also append `:compose.ca.yaml` and set `TRIALWEFT_PIP_CA` to the absolute path of the PEM bundle. Avoid passing `-f` when relying on `COMPOSE_FILE` in [your Compose environment](https://docs.docker.com/compose/how-tos/environment-variables/envvars/#compose_file).
+
+```bash
+docker compose --progress=plain build --no-cache
+docker compose up -d --no-build
+```
+
+Docker's final “failed to solve” line is a summary. Check the first failed step and the lines beginning with `Trialweft:` above it. Private pip output is summarized with fixed messages to keep URLs and credentials out of the build log. Do not post your pip.conf, tokens or private URLs.
+
+| Message or step | What to check |
+| --- | --- |
+| No pip build secrets | Confirm the Compose file selection and check for shell variables overriding `.env`. |
+| Mounted pip.conf | The builder received the file. A successful mount alone does not establish that pip used the intended index. Check the `[global]` section, `index-url` and any pip environment overrides in a custom base image. |
+| TLS verification failed | Check the hostname and CA chain for the package server. A host path inside pip.conf is unavailable in the build container. Supply the CA through Compose. |
+| HTTP 401 or 403 | Check the configured credentials and read access to the index and package files. |
+| No compatible distribution | Confirm that the approved index provides the build requirements printed above the error. Some indexes obscure access failures. |
+| Loading metadata for the Python image | This happens before pip. Check Docker registry access or set `TRIALWEFT_PYTHON_IMAGE` to a trusted, compatible Python 3.11 mirror. |
+
+## Build without a package index
+
+For the core workspace you can use the build tools already in the Python base image. This explicitly skips the pinned isolated build environment and ignores pip configuration for this build. The image must include compatible setuptools and wheel. Docker still needs access to the base image. If a configured secret file is unavailable, remove that build override first, retaining any HTTPS override.
+
+```bash
+TRIALWEFT_OFFLINE=1 docker compose --progress=plain build --no-cache
+docker compose up -d --no-build
+```
+
+Set `TRIALWEFT_OFFLINE=1` in `.env` to keep this mode for subsequent builds. Remove it and rebuild to return to the isolated pip install. Failed private builds never fall back to another index automatically.
+
 ## Deploy an existing image
 
 Compose uses a local image and will not pull a missing tag. With the image already built, pulled or loaded on the server, copy just `compose.runtime.yaml` to your deployment directory. Set `TRIALWEFT_IMAGE` to your local image tag there, then run

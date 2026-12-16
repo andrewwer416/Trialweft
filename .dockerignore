@@ -9,3 +9,4 @@
 !src/researchflow/*.py
 !src/researchflow/*.html
 !src/researchflow/adapters/*.py
+!docker/install.py

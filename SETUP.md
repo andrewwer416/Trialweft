@@ -18,6 +18,8 @@ Visit **http://myserver:15002/** using the server name or IPv4 address that work
 
 See [project imports and storage](docs/server.md#display-your-own-project), [optional HTTPS](docs/server.md#optional-https-with-compose) and [port, prebuilt image, build context and private pip configuration](docs/container_build.md).
 
+If Docker reports “failed to solve”, see [build diagnostics](docs/container_build.md#diagnose-a-failed-build) and [building without a package index](docs/container_build.md#build-without-a-package-index).
+
 ## Python CLI setup
 
 Use the CLI to create projects, run experiments and apply decisions. The following example saves two dataset versions, compares a retrieval baseline with a candidate and generates an offline report.

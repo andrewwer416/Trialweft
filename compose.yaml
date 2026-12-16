@@ -5,6 +5,9 @@ services:
       file: compose.runtime.yaml
       service: trialweft
     build:
+      args:
+        TRIALWEFT_OFFLINE: "${TRIALWEFT_OFFLINE:-0}"
+        TRIALWEFT_PYTHON_IMAGE: "${TRIALWEFT_PYTHON_IMAGE:-python:3.11-slim}"
       context: "${TRIALWEFT_CONTEXT:-.}"
       dockerfile: "${TRIALWEFT_DOCKERFILE:-Dockerfile}"
 

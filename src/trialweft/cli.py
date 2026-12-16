@@ -108,8 +108,8 @@ def parser():
     commands.add_parser("status", help="Summarize a project")
     export = commands.add_parser("report", help="Write a standalone HTML report to a new file")
     export.add_argument("output", type=Path)
-    serve = commands.add_parser("serve", help="Browse this project on loopback")
-    serve.add_argument("--port", type=int, default=15002)
+    from . import viewer
+    viewer.register(commands)
     transfer = commands.add_parser("handoff", help="Copy a project with verified evidence to a new directory")
     transfer.add_argument("destination", type=Path)
     transfer.add_argument("--include-unfinished", action="store_true",
@@ -277,6 +277,14 @@ def execute(args):
             checks["gitlab"] = {"gitlab_url": base, "api": base + "/api/v4", "mode": "existing",
                                 "network_checked": False}
         return checks
+    if args.command == "serve":
+        from .viewer import serve
+        if args.project is not None and (args.html is not None or args.library is not None):
+            raise ValueError("Choose either --project, --html or --library")
+        project = None if args.html or args.library else Project(args.project or ".")
+        return serve(project, args.port, host=args.host, local_port=args.local_port, cert=args.cert,
+                     key=args.key, bind=args.bind, password_file=args.password_file,
+                     require_password=args.require_password, html=args.html, library=args.library)
     project = Project(args.project or ".")
     match args.command:
         case "pins":
@@ -308,11 +316,9 @@ def execute(args):
             if args.command == "handoff":
                 return handoff(project, args.destination, include_unfinished=args.include_unfinished)
             return verify(project, args.digest)
-        case "report" | "serve":
-            from .report import export, serve
-            if args.command == "report":
-                return export(project, args.output)
-            serve(project, args.port)
+        case "report":
+            from .report import export
+            return export(project, args.output)
 
 
 def main(argv=None):

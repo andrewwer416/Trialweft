@@ -29,6 +29,8 @@ printf 'Open %s/first/review.html\n' "$lab"
 
 ## 2. Record tentative assignments
 
+On a headless server, run `trialweft serve --html first/review.html` with your [server options](server.md#choose-what-to-display). Save the browser download on your computer, then transfer it back to the server as `$lab/first-choices.json`. Stop the viewer with Ctrl+C before continuing.
+
 In the browser enter `baseline` in **File trajectory** for both files. Choose **Download decisions** and save the file as `first-choices.json` in the directory printed above, alongside `first`.
 
 For a **terminal-only alternative**, run this block instead of downloading choices. It labels only the two named files in this synthetic review. Use individual review for real records.
@@ -66,7 +68,7 @@ trialweft legacy revisit first first-choices.json combined draft.json \
 cat changes.json
 ```
 
-Open `combined/review.html`. Load `draft.json` under **How to record a reconstruction** and `changes.json` under **Review changes since a previous collection**. Select **Conflicting results** and search for `run-17`.
+Open `combined/review.html`. For remote review, serve that page with `--html` and copy `draft.json` and `changes.json` to your browser machine first. Load `draft.json` under **How to record a reconstruction** and `changes.json` under **Review changes since a previous collection**. Select **Conflicting results** and search for `run-17`.
 
 - The two scores of 0.81 and 0.64 might be retries or separate experiments. Keep both originals. File dates cannot resolve this.
 - The assignment for `desk/other.csv` survives because the evidence for `run-18` stayed the same.

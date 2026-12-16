@@ -72,6 +72,8 @@ Open `review-dir/review.html` locally. The guided questions filter the files and
 
 Choose names like `cats` and `dogs` for separate questions. Use the file default for a single objective. For a mixed CSV or database, expand its measurements and override individual rows. Blank file defaults defer work. A dash on a row defers it even when the file has a default. File notes follow every selected group from that file. A row note belongs to one observation. Cite an optional captured file to record the supporting path, collection and hash. Notes cannot change the reported value, code or seed.
 
+For a [headless server](server.md#choose-what-to-display), run `trialweft serve --html review-dir/review.html` with the HTTPS options, then open the printed URL on your computer. Transfer your downloaded `decisions.json` back to the working directory on the server before applying it. The viewer never submits your changes.
+
 Use **Download decisions** to save a private JSON file. Reload it under **How to record a reconstruction**. The browser keeps unsaved changes only in memory. Alternatively, copy `review-dir/assignments.json`, edit `trajectory` and `note`, and map observation IDs to names or `-` in `overrides`. Optional `annotations` maps observation IDs to objects like `{"note":"Possibly a restart","support":""}`, where support can be a captured file ID. Preserve every original file entry. Check all choices before applying.
 
 ```bash

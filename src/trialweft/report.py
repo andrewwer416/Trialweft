@@ -2,7 +2,6 @@
 
 from datetime import datetime, timezone
 from html import escape as h
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.resources import files
 import json
 import os
@@ -12,8 +11,8 @@ from statistics import mean
 from researchflow.decisions import REVIEW_FIELDS
 
 from .project import Project
+from .viewer import POLICY, serve, server  # Preserve the public report imports.
 
-POLICY = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 LOGO = """<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
 <g fill="none" stroke="currentColor" stroke-width="3.6" stroke-linejoin="round">
 <path d="M2 9h10l9 14h9M2 23h10l9-14h9"/><path d="M2 16h28" stroke="#7fdacf"/></g></svg>"""
@@ -120,45 +119,3 @@ def export(project: Project, output: Path) -> dict:
     with os.fdopen(os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
         stream.write(body)
     return {"report": str(output.resolve()), "bytes": len(body)}
-
-
-class _Handler(BaseHTTPRequestHandler):
-    def log_message(self, *_args):
-        pass
-
-    def do_GET(self):
-        hosts = self.headers.get_all("Host", [])
-        allowed = {f"{name}:{self.server.server_port}" for name in ("localhost", "127.0.0.1")}
-        if len(hosts) != 1 or hosts[0] not in allowed:
-            return self.send_error(421)
-        if self.path != "/":
-            return self.send_error(404)
-        try:
-            data = render(self.server.project)
-        except (KeyError, ValueError, TypeError, OSError):
-            return self.send_error(503, "Project data could not be checked")
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", POLICY + "; frame-ancestors 'none'")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        self.wfile.write(data)
-
-
-def server(project: Project, port: int):
-    if not 0 <= port <= 65535:
-        raise ValueError("Choose port 0–65535")
-    http = HTTPServer(("127.0.0.1", port), _Handler)
-    http.project = project
-    return http
-
-
-def serve(project: Project, port: int):
-    with server(project, port) as http:
-        print(f"Open http://127.0.0.1:{http.server_port}/ for this local project. Ctrl+C stops the server.", flush=True)
-        try:
-            http.serve_forever()
-        except KeyboardInterrupt:
-            pass

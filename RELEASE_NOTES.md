@@ -1,3 +1,9 @@
+# Trialweft 0.4.0b2
+
+[Host a project on your own server](docs/server.md) and open it by name and port from your browser. Direct access uses HTTPS and a viewer password. The default listener remains on loopback. Use `--local-port` for SSH forwarding when ports differ. A private password file supports unattended startup.
+
+The read-only viewer can also display a graph library, a legacy review or a model picker. Downloads stay on the browser machine. No project schema changes are required.
+
 # Trialweft 0.4.0b1
 
 This MIT-licensed Linux and Python 3.11 beta adds [large archive surveys](docs/survey.md), [code recovery](docs/legacy_code.md) and [competing explanations for historical results](docs/reconstruction.md). The [walkthrough](docs/legacy_walkthrough.md) covers conflicting results and partial migration. Old collections still work. Use a new collection with `--code` to compare source versions. Use `--reflog` on the original worktree to include recent local checkout and stash history. Code matches never establish that a job ran.

@@ -2,6 +2,8 @@
 
 Start with a local study. The first run saves two dataset versions, compares a retrieval baseline with a candidate and generates an offline report. You can do all of this without a server, API key or account.
 
+**Using a headless machine?** Install on the server, then [open the project from your own computer](#view-the-project-on-a-headless-server). The server needs no desktop or browser.
+
 ## 1. Check the machine
 
 Use Bash on Linux with **Python 3.11**, `venv`, `pip` and the Python SQLite module. Choose a private directory on local disk. Trialweft uses hard links, file locking and Linux atomic directory renames. Allow space for a copy of your inputs and any restored datasets.
@@ -34,7 +36,7 @@ python -m pip install .
 umask 077
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install --no-index ./trialweft-0.4.0b1-py3-none-any.whl
+python -m pip install --no-index ./trialweft-0.4.0b2-py3-none-any.whl
 ```
 
 Keep this environment active for the following commands. In a later shell, return to the installation directory and run `source .venv/bin/activate`.
@@ -52,9 +54,22 @@ trialweft --project "$work/retrieval" report "$work/retrieval.html"
 printf 'Open %s in a browser\n' "$work/retrieval.html"
 ```
 
-Expect version `0.4.0b1` and a demo disposition of `retain`. In the HTML report, open **Paired results**. The baseline retrieved both required documents in the first two positions on three of four queries. The candidate did so on two. The decision and the data behind it are in `$work/retrieval/.trialweft/`.
+Expect version `0.4.0b2` and a demo disposition of `retain`. In the HTML report, open **Paired results**. The baseline retrieved both required documents in the first two positions on three of four queries. The candidate did so on two. The decision and the data behind it are in `$work/retrieval/.trialweft/`.
 
 The example creates a fresh workspace outside the source tree. Keep its printed path. Reports and project data can contain sensitive material. Store them privately and [back them up](docs/archive.md).
+
+### View the project on a headless server
+
+To open the live demo at **https://lab.example.org:15002/** from your computer, run this on the server in the same shell. Replace the hostname and PEM paths. Use a hostname your computer can reach, a matching certificate trusted by your browser and a TCP port allowed from your private network or VPN.
+
+```bash
+trialweft --project "$work/retrieval" serve --host lab.example.org --port 15002 \
+  --cert /etc/trialweft/fullchain.pem --key /etc/trialweft/server.key
+```
+
+Choose a unique password at the prompt. Open the printed HTTPS URL on your computer and sign in as **trialweft**. Refresh to see changes. Stop the viewer with Ctrl+C before continuing in this shell. In a new session replace `"$work/retrieval"` with the actual project directory containing `.trialweft`.
+
+See the [server guide](docs/server.md) for a separate bind address, [startup after logout](docs/server.md#keep-running-after-logout), [SSH access without certificates](docs/server.md#ssh-forwarding) and troubleshooting. With no `--host`, the viewer stays on loopback.
 
 ## 4. Choose your next step
 
@@ -83,7 +98,7 @@ trialweft graph check "$work/library/knowledge.json" "$work/catalog.json"
 trialweft graph ask "$work/library/knowledge.json" "Why did we retain the baseline?"
 ```
 
-Open `$work/library/index.html` locally. See [building a graph across your own projects](docs/knowledge.md).
+Open `$work/library/index.html` locally. On a server use `trialweft serve --library "$work/library"` with the same [HTTPS options](docs/server.md#choose-what-to-display). See [building a graph across your own projects](docs/knowledge.md).
 
 **Adapt an older project.** Try the [two-machine walkthrough](docs/legacy_walkthrough.md) in a new shell with the environment activated. The [migration guide](docs/legacy.md) covers real projects. Start with a [survey](docs/survey.md) on each machine. Check the file list before copying anything. Git and Linux `prlimit` are needed to compare [code versions](docs/legacy_code.md). A project without a tracker or Git history can still supply files, notes and measurements.
 

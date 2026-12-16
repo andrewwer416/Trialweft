@@ -7,6 +7,7 @@ Trialweft is an MIT-licensed Python package for tracking research decisions. Kee
 | Goal | Guide |
 | --- | --- |
 | Install on Linux, check prerequisites and run a first study | [Setup](SETUP.md) |
+| Open a project on a headless server from your browser | [Host at a server name and port](docs/server.md) |
 | Practice reconstructing conflicting results from two machines | [Legacy adaptation walkthrough](docs/legacy_walkthrough.md) |
 | Bring an existing project into Trialweft | [Migration guide](docs/legacy.md) |
 | Connect existing GitLab, MLflow, storage or model endpoints | [Integrations](INTEGRATIONS.md) · [Model catalog](docs/model_catalog.md) |
@@ -30,7 +31,7 @@ Trialweft is an MIT-licensed Python package for tracking research decisions. Kee
 
 ## Try a complete study
 
-Clone the repository and install in a fresh environment. If you already have a checkout or unpacked source distribution, start in its root and skip the first two commands. Building from source requires setuptools 80.9.0. For an offline install, use the built wheel with `pip install --no-index /path/to/trialweft-0.4.0b1-py3-none-any.whl` instead of the source install.
+Clone the repository and install in a fresh environment. If you already have a checkout or unpacked source distribution, start in its root and skip the first two commands. Building from source requires setuptools 80.9.0. For an offline install, use the built wheel with `pip install --no-index /path/to/trialweft-0.4.0b2-py3-none-any.whl` instead of the source install.
 
 ```bash
 git clone https://github.com/andrewwer416/Trialweft.git
@@ -45,7 +46,9 @@ trialweft --project trialweft-demo report retrieval.html
 
 Open `retrieval.html` locally. The synthetic study saves two versions of a ranking dataset, restores the selected version and evaluates four paired queries. The candidate finds more complete evidence in its retrieval pool but returns both required documents in the top two on only two queries. The baseline succeeds on three. Expand **Paired results** to inspect the difference.
 
-For a live view, run `trialweft --project trialweft-demo serve` and open the printed loopback URL. Reload to recheck the project. Stop with Ctrl+C. The optional viewer is read-only and intended for a trusted personal machine. Anyone with access to it or the exported HTML can read the displayed records.
+For a live view on this machine, run `trialweft --project trialweft-demo serve` and open the printed URL. Reload to recheck the project. Stop with Ctrl+C.
+
+**On a headless server**, [host the project over HTTPS](docs/server.md) and open `https://lab.example.org:15002/` from your computer. The read-only viewer supports a private hostname, password login and unattended startup. You can also [forward a local port over SSH](docs/server.md#ssh-forwarding).
 
 ## Recover an older project
 

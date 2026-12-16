@@ -1,0 +1,166 @@
+"""Headless viewer tests use disposable pages, local sockets and temporary certificates."""
+
+from base64 import b64encode
+from contextlib import contextmanager
+from http.client import HTTPConnection, HTTPSConnection
+import json
+import shutil
+import ssl
+import subprocess
+from threading import Thread
+
+import pytest
+
+from trialweft import Project
+from trialweft.cli import main
+from trialweft.library import refresh
+from trialweft.viewer import server
+
+
+@contextmanager
+def running(*args, **kwargs):
+    with server(*args, **kwargs) as http:
+        worker = Thread(target=http.serve_forever, args=(0.02,), daemon=True)
+        worker.start()
+        try:
+            yield http
+        finally:
+            http.shutdown()
+            worker.join(2)
+
+
+def fetch(http, path="/", host=None, auth=None, context=None, method="GET"):
+    options = {"timeout": 4}
+    if context:
+        options["context"] = context
+    client = HTTPSConnection if context else HTTPConnection
+    conn = client(http.server_address[0], http.server_port, **options)
+    try:
+        headers = {}
+        if host:
+            headers["Host"] = host
+        if auth:
+            headers["Authorization"] = "Basic " + b64encode(auth.encode()).decode()
+        conn.request(method, path, headers=headers)
+        response = conn.getresponse()
+        return response.status, response.headers, response.read()
+    finally:
+        conn.close()
+
+
+def test_forwarded_port_changes_only_the_browser_authority(tmp_path):
+    project = Project.init(tmp_path, name="Remote study")
+    with running(project, 0, local_port=17555) as http:
+        assert http.server_address[0] == "127.0.0.1"
+        for name in ("localhost", "127.0.0.1"):
+            status, headers, body = fetch(http, host=f"{name}:17555")
+            assert status == 200 and b"Remote study" in body and headers["Cache-Control"] == "no-store"
+        for host in ("untrusted.example:17555", "localhost:17556", "127.0.0.1:17555.example"):
+            assert fetch(http, host=host)[0] == 421
+
+
+def test_one_export_only_and_password(tmp_path):
+    page = tmp_path / "review.html"
+    page.write_bytes(b"Private review")
+    password = "temporary-viewer-password"
+    with running(None, 0, html=page, password=password) as http:
+        page.write_bytes(b"Replaced after startup")
+        for auth in (None, "trialweft:wrong", "other:" + password):
+            status, headers, body = fetch(http, auth=auth)
+            assert status == 401 and "Basic" in headers["WWW-Authenticate"] and not body
+        auth = "trialweft:" + password
+        status, headers, body = fetch(http, auth=auth)
+        assert status == 200 and body == b"Private review"
+        assert "script-src 'sha256-" in headers["Content-Security-Policy"]
+        assert fetch(http, "/review.json", auth=auth)[0] == 404
+        assert fetch(http, auth=auth, method="POST")[0] == 501
+    with pytest.raises(ValueError):
+        server(None, 0, html=tmp_path / "review.json")
+    link = tmp_path / "link.html"
+    link.symlink_to(page)
+    with pytest.raises(ValueError):
+        server(None, 0, html=link)
+
+
+def test_allowlisted_library_and_changed_receipt(tmp_path):
+    Project.init(tmp_path / "one")
+    catalog = tmp_path / "catalog.json"
+    catalog.write_text(json.dumps({"schema_version": "trialweft.catalog.v1", "projects": {"one": {"path": "one"}}}))
+    root = tmp_path / "library"
+    refresh(catalog, root)
+    (root / "private.html").write_text("never serve")
+    with running(None, 0, library=root) as http:
+        for name in ("index.html", "knowledge.html", "review.html", "receipt.json"):
+            status, headers, data = fetch(http, "/" + name)
+            assert status == 200 and data == (root / name).read_bytes()
+            assert ("application/json" in headers["Content-Type"]) == name.endswith(".json")
+        assert fetch(http)[2] == (root / "index.html").read_bytes()
+        for path in ("/private.html", "/knowledge.json", "/review.json", "/../catalog.json", "/%2e%2e/catalog.json"):
+            assert fetch(http, path)[0] == 404
+    (root / "knowledge.html").write_text("changed")
+    with pytest.raises(ValueError, match="changed"):
+        server(None, 0, library=root)
+
+
+@pytest.mark.parametrize("options", [
+    {"host": "0.0.0.0"}, {"host": "192.0.2.10"}, {"host": "https://example.org"},
+    {"host": "localhost:9000"}, {"cert": "cert.pem"}, {"key": "key.pem"},
+    {"bind": "0.0.0.0"}, {"local_port": 0}, {"local_port": 65536}, {"password": "weak"},
+])
+def test_invalid_listener_rejected(tmp_path, options):
+    with pytest.raises(ValueError):
+        server(Project.init(tmp_path), 0, **options)
+
+
+@pytest.mark.skipif(not shutil.which("openssl"), reason="TLS test requires openssl")
+def test_tls_requires_password_and_checks_host(tmp_path):
+    cert, key = tmp_path / "certificate.pem", tmp_path / "key.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.2,DNS:lab.example.org",
+                    "-keyout", key, "-out", cert], check=True, capture_output=True)
+    project = Project.init(tmp_path / "project")
+    options = {"cert": cert, "key": key, "host": "127.0.0.2"}
+    with pytest.raises(ValueError, match="password"):
+        server(project, 0, **options)
+    context = ssl.create_default_context(cafile=str(cert))
+    with running(project, 0, password="temporary-viewer-password", **options) as http:
+        assert fetch(http, context=context)[0] == 401
+        assert fetch(http, host=f"other.example:{http.server_port}", context=context)[0] == 421
+        auth = "trialweft:temporary-viewer-password"
+        assert fetch(http, context=context, auth=auth)[0] == 200
+    options.update(host="lab.example.org", bind="127.0.0.2")
+    with running(project, 0, password="temporary-viewer-password", **options) as http:
+        name = f"lab.example.org:{http.server_port}"
+        assert fetch(http, context=context, auth=auth)[0] == 421
+        assert fetch(http, context=context, host=name)[0] == 401
+        assert fetch(http, context=context, host=name, auth=auth)[0] == 200
+
+
+def test_cli_prints_ssh_command_and_never_prints_password(tmp_path, monkeypatch, capsys):
+    Project.init(tmp_path)
+    monkeypatch.setattr("trialweft.viewer._Viewer.serve_forever", lambda self: None)
+    monkeypatch.setenv("TRIALWEFT_VIEWER_PASSWORD", "temporary-viewer-password")
+    assert main(["--project", str(tmp_path), "serve", "--port", "0", "--local-port", "17777"]) == 0
+    out = capsys.readouterr()
+    assert "-L 127.0.0.1:17777:127.0.0.1:" in out.out and "http://127.0.0.1:17777/" in out.out
+    assert "temporary-viewer-password" not in out.out + out.err
+    assert main(["--project", str(tmp_path), "serve", "--html", "review.html"]) == 2
+    assert main(["--project", str(tmp_path), "serve", "--host", "0.0.0.0"]) == 2
+
+
+def test_service_password_file(tmp_path, monkeypatch, capsys):
+    Project.init(tmp_path)
+    seen = []
+    monkeypatch.setattr("trialweft.viewer._Viewer.serve_forever", lambda self: seen.append(self.authorization))
+    path = tmp_path / "viewer-password"
+    path.write_text("temporary-viewer-password\n")
+    args = ["--project", str(tmp_path), "serve", "--port", "0", "--password-file", str(path)]
+    path.chmod(0o644)
+    assert main(args) == 2 and not seen
+    path.chmod(0o600)
+    assert main(args) == 0
+    assert seen == [b"Basic " + b64encode(b"trialweft:temporary-viewer-password")]
+    output = capsys.readouterr()
+    assert "temporary-viewer-password" not in output.out + output.err
+    path.write_text("short")
+    assert main(args) == 2 and len(seen) == 1

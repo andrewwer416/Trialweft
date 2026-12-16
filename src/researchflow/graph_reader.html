@@ -1,0 +1,237 @@
+<template id="rf-reader">
+  <div id="rf-header">
+    <div class="rf-line"><a id="rf-back">← Back to trajectory</a>
+      <span>XScientist · ResearchFlow labels</span><a id="rf-audit">Original audit graph</a></div>
+    <h1 id="rf-name"></h1>
+    <p>Follow the arrows from a question to its hypotheses and plans. Select a node to explore its connections.</p>
+    <div id="rf-tools" class="rf-line" aria-label="Graph shortcuts">
+      <input type="search" id="rf-search" aria-label="Search the graph" placeholder="Search text, run name or ID">
+      <button type="button" id="rf-advanced" aria-expanded="false">Advanced filters</button>
+    </div>
+    <div id="rf-status" aria-live="polite"></div>
+  </div>
+</template>
+<style>
+.rf-guided{--evolve:light-dark(#195fa9,#89bfff)}
+#rf-header{padding:16px 22px;background:var(--panel);border-bottom:1px solid var(--line)}
+#rf-header h1{margin:14px 0 5px;font-size:24px}#rf-header p{margin:0 0 15px;color:var(--muted)}
+.rf-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.rf-line a{color:var(--evolve);text-underline-offset:3px}.rf-line span{color:var(--muted)}
+#rf-audit{margin-left:auto}#rf-tools{gap:7px}
+#rf-tools button,.rf-step{font:inherit;background:var(--bg);color:var(--ink);padding:7px 12px;
+border:1px solid var(--line);border-radius:6px;cursor:pointer}
+#rf-tools button:hover,.rf-step:hover{border-color:var(--evolve)}
+#rf-tools [aria-pressed=true]{background:var(--evolve);color:var(--bg);font-weight:650}
+#rf-search{margin-left:auto;min-width:0;width:clamp(13rem,23vw,22rem);max-width:100%}
+#rf-status{font-size:13px;margin-top:12px;color:var(--muted)}
+body.rf-guided:not(.rf-advanced)>:is(header,.controls,#legend-disclosure,#observability-binding,#source-integrity){display:none}
+.rf-guided main{height:max(500px,calc(100vh - 210px));grid-template-columns:minmax(0,1fr) 355px}
+.rf-guided #canvas{padding:10px}.rf-guided .node{cursor:pointer}
+#rf-claims{margin:14px 0 0;padding:14px 18px;background:var(--panel);border:1px solid var(--line);
+border-radius:8px;max-width:100%;position:sticky;left:0}
+#rf-claims h2{font-size:16px;margin:0 0 7px}
+#rf-claims button{font-size:15px;margin:12px 0 0}
+#rf-claims button span{font-weight:600;margin-bottom:5px;color:var(--evolve)}
+.rf-guided .node.selected rect{stroke:var(--evolve)}
+.rf-guided .node.search-context{opacity:.9}.rf-guided .node:hover rect{stroke-width:2.5px}
+.rf-guided .node.rf-labelled>text{display:none}.rf-guided .edge:not(.support,.challenge,.verification,.evolution,.theory,.boundary,.unknown){stroke:var(--muted)}
+.rf-label{pointer-events:none;font-size:12px;line-height:15px;overflow-wrap:anywhere;color:var(--ink)}
+.rf-label b{color:var(--evolve);font-size:12px}.rf-label small{color:var(--muted);float:right;font-size:11px}
+.rf-label div{padding-top:3px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#rf-selection h2{color:var(--evolve);margin:0 0 6px}#rf-selection h3{font-size:14px;margin-bottom:8px}
+#rf-selection p{font-size:16px;margin:10px 0 16px}.rf-meta{font-size:13px;color:var(--muted)}
+.rf-step{display:block;text-align:left;width:100%;margin:6px 0;font-size:13px;overflow-wrap:anywhere}
+.rf-step span{color:var(--muted);display:block;font-size:12px;margin-bottom:4px}
+.rf-step strong{font-weight:500;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.rf-group{max-height:32vh;overflow:auto}
+#rf-proof{margin-top:20px;border-top:1px solid var(--line);padding-top:12px}
+#rf-proof summary,#rf-selection a{font-weight:600;cursor:pointer;color:var(--evolve)}
+@media(max-width:900px){.rf-guided main{grid-template-columns:1fr;height:auto}#rf-search{margin-left:0}
+.rf-guided{--evolve:light-dark(#195fa9,#89bfff)}
+#rf-header{padding:12px}#rf-audit{margin-left:0}.rf-guided #canvas{height:360px}}
+</style>
+<script>
+/* The pinned XScientist renderer owns the DAG, filters, edges, layout and verification pane.
+   Enrich the local search index and attach presentation labels only after it initializes. */
+(() => {
+  if (typeof render !== 'function' || typeof focusNode !== 'function' ||
+      typeof allNodes === 'undefined' || typeof searchIndex === 'undefined') return;
+  const config = JSON.parse(document.getElementById('rf-labels').textContent);
+  const canvas = document.getElementById('canvas');
+  const aside = document.querySelector('#graph-main aside');
+  if (!canvas || !aside || !details || !allNodes.length) return;
+  const make = (tag, value, cls) => {
+    const el = document.createElement(tag);
+    if (value) el.textContent = value;
+    if (cls) el.className = cls;
+    return el;
+  };
+  const names = {question:'Question', hypothesis:'Hypothesis', research_plan:'Plan',
+    experiment_attempt:'Run', evidence:'Evidence', claim:'Claim', context_snapshot:'Context', review:'Review'};
+  const titles = new Map(), counts = new Map();
+  const label = n => config.labels[n.id] || titles.get(n.id) || n.kind;
+  for (const n of allNodes) {
+    const number = (counts.get(n.kind) || 0) + 1;
+    counts.set(n.kind, number);
+    const title = (config.narratives[n.id] ? 'Narrative' : names[n.kind] || n.kind.replaceAll('_',' ')) + ' ' + number;
+    titles.set(n.id, title);
+    searchIndex[n.id] = [searchIndex[n.id],title,label(n)].join(' ');
+  }
+  document.body.prepend(document.getElementById('rf-reader').content.cloneNode(true));
+  document.getElementById('rf-name').textContent = config.title;
+  document.getElementById('rf-back').href = config.back;
+  document.getElementById('rf-audit').href = config.audit;
+  for (const row of config.history) {
+    const link = make('a', row.summary);
+    link.href = config.back + '#history-' + row.id;
+    const line = make('div', 'Retrospective · ' + row.created.slice(0,10) + ' · unverified ' + row.status, 'rf-line');
+    line.append(link);
+    document.getElementById('rf-header').append(line);
+    searchIndex[row.plan] = [searchIndex[row.plan],row.summary].join(' ');
+  }
+  const tools = document.getElementById('rf-tools'), input = document.getElementById('rf-search');
+  const status = document.getElementById('rf-status'), advanced = document.getElementById('rf-advanced');
+  const selection = make('section'), verification = make('details');
+  selection.id = 'rf-selection';
+  verification.id = 'rf-proof';
+  verification.append(make('summary','Identifiers and verification'),details);
+  aside.replaceChildren(selection,verification);
+  const buttons = new Map();
+  let mode = '';
+  function choose(name) {
+    mode = name;
+    for (const [key,button] of buttons) button.setAttribute('aria-pressed',String(name === key));
+  }
+  // XScientist searches include one-hop context. Kind alone lists matching nodes.
+  function show(name, type, query = '') {
+    choose(name);
+    view.value = 'overview';
+    sourceControl.value = 'all';
+    layer.value = proof.value = relation.value = '';
+    kind.value = type;
+    search.value = query;
+    if (name !== 'Search') input.value = '';
+    selectedId = null;
+    render();
+    if (name === 'Study design') {
+      const question = [...currentDisplayById.values()].find(n => n.kind === 'question');
+      if (question) detail(question);
+    }
+    canvas.scrollTop = canvas.scrollLeft = 0;
+  }
+  function jump(id) {
+    choose('Connections');
+    input.value = '';
+    focusNode(id);
+  }
+  function shortcuts(name, type, query) {
+    if (type && !counts.has(type)) return;
+    const btn = make('button',name + (type && !query ? ' · ' + counts.get(type) : ''));
+    btn.type = 'button';
+    btn.onclick = () => show(name,type,query);
+    buttons.set(name,btn);
+    tools.insertBefore(btn,input);
+  }
+  shortcuts('Study design','hypothesis','hypothesis');
+  shortcuts('Runs','experiment_attempt');
+  shortcuts('Evidence','evidence');
+  shortcuts('Claims','claim');
+  shortcuts('All nodes','');
+  input.addEventListener('input',() => show('Search','',input.value));
+  advanced.onclick = () => {
+    const open = document.body.classList.toggle('rf-advanced');
+    advanced.setAttribute('aria-expanded',String(open));
+    if (!open && view.value === 'argument') show('All nodes','');
+  };
+  for (const el of [view,sourceControl,search,layer,kind,proof,relation]) {
+    el.addEventListener(el === search ? 'input' : 'change',() => { choose('Advanced filters'); input.value = ''; });
+  }
+  function paint() {
+    const nodes = canvas.querySelectorAll('g.node');
+    for (const el of nodes) {
+      const n = byId.get(el.dataset.id);
+      if (!n || el.classList.contains('rf-labelled')) continue;
+      const box = document.createElementNS('http://www.w3.org/2000/svg','foreignObject');
+      for (const [k,v] of Object.entries({x:10,y:8,width:200,height:68,'pointer-events':'none'})) box.setAttribute(k,v);
+      const caption = make('div','','rf-label');
+      caption.append(make('small',n.state),make('b',titles.get(n.id)),make('div',label(n)));
+      box.append(caption);
+      el.append(box);
+      el.classList.add('rf-labelled');
+      el.setAttribute('aria-label',[titles.get(n.id),label(n),n.state,n.proof.level].join(', '));
+    }
+    if (mode === 'Study design' && !document.getElementById('rf-claims')) {
+      const claims = allNodes.filter(n => n.kind === 'claim');
+      const findings = make('section');
+      findings.id = 'rf-claims';
+      findings.append(make('h2','Claims at this checkpoint'));
+      findings.append(make('div',claims.length ? 'Select a claim to trace its sources and check its review status.'
+        : 'No claims recorded at this checkpoint.','rf-meta'));
+      for (const n of claims) {
+        const button = make('button','','rf-step');
+        button.type = 'button';
+        button.append(make('span',titles.get(n.id) + ' · ' + n.state + ' · ' + n.proof.level),make('div',label(n)));
+        button.onclick = () => jump(n.id);
+        findings.append(button);
+      }
+      const narratives = allNodes.filter(n => config.narratives[n.id]);
+      if (narratives.length) findings.append(make('h2','Experiment narratives'));
+      for (const n of narratives) {
+        const button = make('button','','rf-step');
+        button.type = 'button';
+        button.append(make('span',titles.get(n.id) + ' · ' + config.narratives[n.id] + ' · unverified draft'),
+          make('div',label(n)));
+        button.onclick = () => jump(n.id);
+        findings.append(button);
+      }
+      canvas.append(findings);
+    }
+    const prefix = mode === 'Connections' ? 'Direct connections' : mode;
+    status.textContent = [prefix,nodes.length + ' of ' + allNodes.length + ' nodes',
+      'Scientific closure ' + graph.scientific_closure.status,graph.integrity.is_dag ? 'Valid graph' : 'Graph blocked'].join('  ·  ');
+  }
+  function panel() {
+    const n = byId.get(selectedId);
+    selection.replaceChildren();
+    verification.open = false;
+    aside.scrollTop = 0;
+    if (!n) { verification.open = true; return; }
+    selection.append(make('h2',titles.get(n.id)),make('div',n.state + ' · ' + n.proof.level,'rf-meta'),
+      make('p',config.labels[n.id] || 'No readable summary recorded for this item.'));
+    if (config.narratives[n.id]) {
+      const link = make('a','Read narrative and citations');
+      link.href = config.back + '#narrative-' + n.id;
+      selection.append(make('p',config.narratives[n.id] + ' · unverified draft'),link);
+    }
+    const selected = canvas.querySelector('.node.selected');
+    if (selected) {
+      const rect = selected.getBoundingClientRect(), area = canvas.getBoundingClientRect();
+      if (rect.left < area.left || rect.right > area.right) canvas.scrollLeft += rect.left-area.left-45;
+      if (rect.top < area.top || rect.bottom > area.bottom) canvas.scrollTop += rect.top-area.top-45;
+    }
+    for (const [title,from,to] of [['Incoming','target','source'],['Outgoing','source','target']]) {
+      const links = allEdges.filter(edge => edge[from] === n.id && byId.has(edge[to]));
+      if (!links.length) continue;
+      const group = make('div','','rf-group');
+      selection.append(make('h3',title + ' connections · ' + links.length),group);
+      for (const edge of links) {
+        const other = byId.get(edge[to]);
+        const dependency = ['depends_on','derived_from'].includes(edge.type);
+        const subtitle = dependency ? titles.get(edge.target) + (edge.type === 'depends_on' ? ' depends on ' : ' derives from ') + titles.get(edge.source)
+          : titles.get(other.id) + ' · ' + edge.type.replaceAll('_',' ');
+        const button = make('button','','rf-step');
+        button.type = 'button';
+        button.append(make('span',subtitle),
+          make('strong',label(other)));
+        button.onclick = () => jump(other.id);
+        group.append(button);
+      }
+    }
+  }
+  new MutationObserver(paint).observe(canvas,{childList:true});
+  new MutationObserver(panel).observe(details,{childList:true});
+  document.body.classList.add('rf-guided');
+  if (counts.has('hypothesis')) show('Study design','hypothesis','hypothesis');
+  else show('All nodes','');
+})();
+</script>

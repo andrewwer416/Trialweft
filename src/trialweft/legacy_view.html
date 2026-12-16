@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-@@HASH@@'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Historical review · Trialweft</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5ef;color:#17363d;font:15px/1.5 system-ui,sans-serif}header{background:#112e37;color:#fff}
+main,header>div{max-width:1200px;margin:auto;padding:22px 4%}header>div,.bar,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header>div{padding-block:15px}header b{font-size:21px;letter-spacing:-.7px}header span{color:#bededa}
+h1,h2,p{margin:0}h1,h2{font:normal 37px/1.14 Georgia,serif;letter-spacing:-.03em;margin:10px 0}
+h2{font-size:25px}p{max-width:77ch;color:#405b60;margin-bottom:10px}small,.source{font-size:12px;font-weight:700;letter-spacing:1px;color:#006e61;text-transform:uppercase}
+input,button,select{font:inherit;border:1px solid #b9cfc8;border-radius:7px;background:#fff;color:inherit;padding:9px 11px;min-width:0;max-width:100%}
+button,summary,select{cursor:pointer}button{background:#00695f;color:white;font-weight:600;border:0}button:hover{background:#08483f}
+.row[hidden]{display:none}button:disabled{cursor:default;background:#ccd8d3;color:#425858}input:invalid{border:2px solid #b1411c}input:focus-visible,summary:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #da8e38}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:22px 0}
+#stats div{border-top:1px solid #acbfb7;padding:8px 0;color:#456466;font-size:14px}
+#stats b{display:block;color:#17363d;font-size:29px;font-weight:620}
+section,article{border:1px solid #d1dcd7;padding:18px;border-radius:11px;margin:12px 0;background:#fff;overflow-wrap:anywhere}
+section{background:#e4eee9}.bar{margin-top:15px;padding-block:12px;background:#f3f5ef;position:sticky;top:0;z-index:2}
+#search{flex:1;min-width:160px}#result{font-size:14px;color:#566d70}details{margin:10px 0}summary{font-weight:600;color:#116358}
+article strong{font-size:18px;display:block}label{font-size:13px;color:#455c61;display:block}label input{margin-top:4px;width:100%;font-size:15px}
+.inputs{margin:10px 0;display:grid;gap:12px;grid-template-columns:1fr 2fr}
+.warn{background:#fff0d9;color:#843e15;border-radius:6px;padding:7px 10px;font-size:13px;margin:6px 0}
+.code,code{font:12px/1.55 ui-monospace,monospace;overflow-wrap:anywhere;word-break:break-word;color:#476067}
+.observation{display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,23%);align-items:start;gap:12px;padding:13px 0;border-top:1px solid #dbe3dd}
+.observation strong{font-size:15px}.count{font-size:13px;border-radius:6px;padding:4px 9px;background:#e3efe9;color:#156455}
+#progress{color:#00695f;font-weight:650}#message{font-size:14px;color:#853605}
+#guide{margin-bottom:15px;padding-bottom:12px;border-bottom:1px solid #bed1cb}
+#guide select{width:100%;font-weight:600;margin:3px 0 6px;color:#11594f}
+#next{margin:3px 0;max-width:none}#history details{border-top:1px solid #bed1cb;padding:8px 0}#history p{font-size:14px;margin-top:6px}
+.lineage{margin:12px 0;background:white;border:1px solid #cdded6;border-radius:9px;padding:10px;max-width:760px}
+.lineage figcaption{font-size:13px;color:#405b60;padding-bottom:8px;border-bottom:1px solid #dbe6e0}
+.ancestry{display:flex;gap:8px;align-items:flex-start}.ancestry svg{flex:none}
+.ancestry ol{margin:0;padding:0;list-style:none;min-width:0;flex:1}
+.ancestry li{height:52px;display:flex;flex-direction:column;justify-content:center;font-size:12px;color:#405b60}
+.ancestry li+li{border-top:1px solid #e6eeea}
+.ancestry li div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ancestry code{color:#17363d}.ancestry b,.ancestry strong{padding-left:8px;color:#00695f}.ancestry b{color:#944720}
+
+#investigation{margin:0;padding:0;background:transparent;border:none}
+#investigation .spectrum{padding:12px 16px;background:#113b42;color:white;border-radius:9px}
+#investigation .spectrum p{color:#d1eae4;font-size:14px;margin:5px 0}
+#investigation .spectrum summary{color:#b7efe4}
+#investigation .spectrum .code{color:#d1eae4}
+.variant{margin:12px 0;border-radius:9px;background:#f3f6f3;border:1px solid #ccdad5;padding:12px;min-width:0}
+.variant label{margin-top:8px}.variant select{display:block;width:100%}
+.variant .tag{background:#d9ede5;padding:3px 7px;font-size:13px;color:#215e54;border-radius:5px;display:inline-block}
+details p{font-size:14px;margin-top:6px}
+#reduce{display:inline-flex;align-items:center;gap:5px;font-size:14px}
+.mapgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:10px}
+#mapmessage{color:#814106}pre{white-space:pre-wrap}footer{margin:20px 0}#load{font-size:13px}#help{font-size:14px}
+@media(max-width:740px){.bar{position:static}#stats{grid-template-columns:1fr 1fr;gap:8px}h1{font-size:31px}
+input,select,label input{font-size:16px}.inputs,.observation{grid-template-columns:1fr}article,section{padding:13px}
+header span{font-size:13px}header b{font-size:18px}#search{flex-basis:100%}#filter,#source{flex:1}}
+</style></head>
+<body><header><div><b>Trialweft</b><span>Historical review · Offline</span></div></header>
+<main><small>Reconstruct a project</small><h1>Which results belong together?</h1>
+<p>Assign a trajectory to a file or split its measurements below. Each trajectory becomes a separate notebook. Leave uncertain evidence unassigned. These observations cannot approve a decision. Download your choices before closing this page.</p>
+<div id="stats"></div><div id="investigation"></div>
+<section><div id="guide"><label>Guided review · Filter files by question<select id="question"><option value="">All review questions</option></select></label>
+<p id="next" aria-live="polite"></p></div><details><summary>Inspect Git history and source gaps</summary><p>Branches indicate which current tips can reach a commit. They cannot prove where a run started. Arrows point to parents. A merge can have more than one parent.</p><div id="history"></div></details>
+<details><summary>How to record a reconstruction</summary><p id="help">Use short names like cats and dogs. Rows inherit the file trajectory unless overridden. Use a dash to leave a row out. Notes are self-reported and follow all selected rows in that file. Never enter credentials. Download your choices before leaving. Reload earlier choices for this exact review below.</p>
+<label>Resume from a saved assignment file <input id="load" type="file" accept="application/json"></label>
+<p>Run this from the folder containing the review, replacing paths as needed.</p><code id="command"></code></details>
+<details id="revisit"><summary>Review changes since a previous collection</summary>
+<p>Load the changes.json output of <code>legacy revisit</code> to find files that need another look. Use a report from your own trusted review. This filter never assigns rows. Load draft.json separately under “How to record a reconstruction”.</p>
+<label>Change report <input id="changes" type="file" accept="application/json"></label>
+<p id="changenotice" role="status"></p><div id="removed"></div></details></section>
+<details id="mappings" hidden><summary>Interpret unrecognized files · <span id="mapcount"></span></summary>
+<p>Choose “No measurements” below. Expand an eligible file and describe its columns or numbers. Only enable a mapping when you have evidence for its meaning. Download mappings separately from assignments.</p>
+<button id="savemap" disabled>Download mappings</button><p id="mapmessage" role="status"></p></details>
+<div class="bar"><input type="search" id="search" placeholder="Search paths, runs or metrics" aria-label="Search">
+<select id="source" aria-label="Source"><option value="">All sources</option></select>
+<select id="filter" aria-label="Filter"><option value="">All files</option><option id="changed" value="changed" disabled>Needs review again</option><option id="retimed" value="retimed" disabled>Changed file times</option><option value="conflict">Conflicting results</option><option value="gaps">Files with gaps</option><option value="missing">Missing bytes</option><option value="code">Competing code</option><option value="orphan">No code match</option><option value="revised">Edited reports</option><option value="unparsed">No measurements</option></select>
+<button id="download">Download decisions</button></div>
+<label id="reduce"><input type="checkbox" id="unique">Show one file per digest. Assignments still apply to individual files.</label>
+<div class="row"><span id="result"></span><span id="progress" aria-live="polite"></span></div>
+<div id="message" role="alert"></div><div id="records"></div>
+<footer>Keep these files private. Review SHA-256 <code id="pin"></code></footer>
+</main><script type="application/json" id="data">@@PAYLOAD@@</script><script>@@CODE@@</script></body></html>

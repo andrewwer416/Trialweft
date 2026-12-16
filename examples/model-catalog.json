@@ -1,0 +1,20 @@
+{
+  "models": [
+    {
+      "name": "Local research assistant",
+      "id": "qwen-local",
+      "endpoint": "http://127.0.0.1:8000/v1",
+      "variants": {
+        "quick": {"chat_template_kwargs": {"enable_thinking": false}},
+        "deliberate": {"chat_template_kwargs": {"enable_thinking": true}, "reasoningEffort": "high"}
+      }
+    },
+    {
+      "name": "Research cluster",
+      "id": "lab/reasoner",
+      "base_url": "https://inference.example.org/v1",
+      "key_env": "LAB_MODEL_API_KEY",
+      "variants": {"fast": {"reasoning_effort":"low"}, "deep": {"reasoning_effort":"high"}}
+    }
+  ]
+}

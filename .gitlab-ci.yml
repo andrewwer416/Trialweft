@@ -1,0 +1,25 @@
+local-package:
+  image: python:3.11
+  script:
+    - python -m pip install build
+    - python -m build
+    - (cd dist && sha256sum *.whl *.tar.gz > SHA256SUMS)
+    - tar -xzf dist/*.tar.gz -C /tmp
+    - python -m venv /tmp/trialweft-check
+    - /tmp/trialweft-check/bin/python -m pip install dist/*.whl pytest==8.4.2
+    - /tmp/trialweft-check/bin/python -m pip check
+    - cd /tmp/trialweft-[0-9]*/ && test -f pyproject.toml
+    - /tmp/trialweft-check/bin/python -m pytest --noconftest -q tests/test_local_*.py
+    - /tmp/trialweft-check/bin/trialweft demo /tmp/example
+    - /tmp/trialweft-check/bin/trialweft --project /tmp/example report /tmp/evidence.html
+    - mkdir /tmp/library
+    - echo '{"schema_version":"trialweft.catalog.v1","projects":{"example":{"path":"../example"}}}' > /tmp/library/catalog.json
+    - /tmp/trialweft-check/bin/trialweft graph build /tmp/library/catalog.json /tmp/library/knowledge.json
+    - /tmp/trialweft-check/bin/trialweft graph check /tmp/library/knowledge.json /tmp/library/catalog.json
+    - /tmp/trialweft-check/bin/trialweft graph review /tmp/library/knowledge.json --output /tmp/review.html
+    - /tmp/trialweft-check/bin/trialweft archive create /tmp/library/catalog.json /tmp/archive
+  artifacts:
+    paths:
+      - dist/SHA256SUMS
+      - dist/*.whl
+      - dist/*.tar.gz

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-@@HASH@@'; base-uri 'none'; form-action 'none'">
+<title>Model settings · Trialweft</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f1;color:#17363d;font:15px/1.55 system-ui,sans-serif}
+header{background:#112e37;color:white}
+header div,main{width:min(1100px,92%);margin:auto}
+header div,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header div{font-size:14px;padding:16px 0;color:#bededa}header b{font-size:21px;letter-spacing:-.04em;color:white}
+main{padding:36px 0 60px}h1{font:normal clamp(34px,4.1vw,48px)/1.1 Georgia,serif;letter-spacing:-.04em;margin:8px 0 12px}
+h2{margin:0 0 6px;font-size:18px}p{margin:5px 0 12px;color:#496465;max-width:77ch}
+small{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#00695f}
+section{margin:22px 0;display:grid;gap:12px}
+article{background:white;border:1px solid #cfddd7;border-radius:12px;padding:20px;display:grid;align-items:start;gap:12px 24px;grid-template-columns:minmax(0,1.05fr) minmax(0,1.25fr) minmax(0,.75fr)}
+article p{font-size:14px;margin:0}label{display:grid;gap:4px;font-size:13px;color:#436061;min-width:0}
+select,input,button{font:15px system-ui,sans-serif;color:#17363d;border:1px solid #afc9c1;background:white;border-radius:7px;padding:10px;min-width:0;max-width:100%}
+select,button{cursor:pointer}button{font-weight:600;padding-inline:17px}button.primary{background:#00695f;color:white;border-color:#00695f}
+select:disabled{background:#f5f6f4;color:#5d7070;cursor:default}button:hover{outline:2px solid #84ada2}
+:focus-visible{outline:3px solid #d88724;outline-offset:3px}
+.details{grid-column:2/-1;font-size:13px;overflow-wrap:anywhere;color:#235e55}
+[role=status]{color:#924514}nav{justify-content:start}nav output{margin-left:auto}
+aside{background:#e4eee9;padding:20px;margin:22px 0;border-radius:12px}
+code{font-size:13px;overflow-wrap:anywhere}footer{font-size:13px;color:#455f60}
+details{margin-top:12px}summary{font-weight:600;color:#126358;cursor:pointer}
+@media(max-width:760px){article{grid-template-columns:minmax(0,1fr);padding:17px;gap:10px}.details{grid-column:auto}nav output{margin:0}input,select{font-size:16px}}
+</style>
+<header><div><b>Trialweft</b><span>Model settings · Offline</span></div></header>
+<main><small id="count"></small><h1>Choose a model for each task</h1>
+<p>Only enabled tasks can use a model in this profile. You can choose a different endpoint and reasoning setting for each one. This page makes no network requests.</p>
+<details><summary>Resume saved selections</summary>
+<label>Use a selections file downloaded from this exact catalog<input type="file" id="resume" accept="application/json"></label></details>
+<section id="tasks"></section>
+<nav><button id="save" class="primary">Download selections</button><button id="reset">Turn all off</button><output id="summary"></output></nav>
+<p id="message" role="status"></p>
+<aside><h2>Activate the profile</h2>
+<p>Check the endpoints and key variable names. Save the selections beside the setup directory, then run these commands there. Adjust the paths to match your files.</p>
+<code id="configure"></code><br><code>export TRIALWEFT_MODEL_PROFILE="$PWD/profile.json"</code>
+<p>Remote inference still requires explicit approval. The two local tasks only accept loopback endpoints. To return to your existing settings, run <code>unset TRIALWEFT_MODEL_PROFILE</code>.</p></aside>
+<footer>Catalog SHA-256 <code id="pin"></code></footer>
+</main>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>@@CODE@@</script></html>

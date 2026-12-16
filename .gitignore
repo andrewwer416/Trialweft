@@ -1,0 +1,17 @@
+.venv*/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+*.pyc
+.trialweft/
+trialweft-demo/
+research-library/
+latest-library/
+build/
+dist/
+.env
+.env.*
+*.pem
+*.key
+*.gguf
+*.safetensors

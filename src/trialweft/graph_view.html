@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-@@HASH@@'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge graph · Trialweft</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.48 system-ui,sans-serif;--ink:#15313a;--muted:#52656a;--teal:#00695d;--rule:#d8dfdc;--paper:#f4f5ef;--green:#dbefe8;color:var(--ink);background:var(--paper)}
+body,h1,h2,p{margin:0}button,select,input{font:inherit;color:inherit}
+button,select{cursor:pointer}button{background:none;border:0;text-align:left;padding:0}
+button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid #cd8a21;outline-offset:-2px}
+header{background:#122e37;color:white;display:flex;align-items:center;gap:16px;padding:16px 3vw}
+header b{font-size:21px;letter-spacing:-.6px}header span{border-left:1px solid #517078;padding-left:17px;color:#b8d5d1}
+header output{margin-left:auto;font-size:13px;color:#b8d5d1}
+main{max-width:1700px;margin:auto;padding:24px 3vw 15px}
+.top,.bar,footer,.bar>div,.section{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1,h2{font:normal 34px/1.14 Georgia,serif;letter-spacing:-.03em}
+h2{font-size:25px;overflow-wrap:anywhere}
+.top{margin-bottom:18px} .kicker,.kind{font-size:11px;letter-spacing:1.3px;text-transform:uppercase;font-weight:700;color:var(--teal)}
+.bar{margin:0 0 16px;align-items:stretch}
+input,select,.action,summary{border-radius:8px;background:#fff;padding:10px 13px;border:1px solid #c7d3ce}
+input{flex:1;min-width:120px;font-size:16px}select{min-width:0;max-width:25%}
+.action{font-weight:600;color:var(--teal);text-align:center;font-size:14px}
+.action:hover,summary:hover{background:var(--green)}
+#overview{background:var(--teal);color:white;border-color:transparent}
+.layout{display:grid;grid-template-columns:minmax(230px,22%) minmax(350px,1fr) minmax(270px,26%);min-height:550px;height:calc(100vh - 292px);max-height:1000px;background:#fff;border:1px solid var(--rule);border-radius:14px;overflow:hidden}
+aside,.center,.left{min-width:0;overflow:auto}
+.left{border-right:1px solid var(--rule)}
+.section{border-bottom:1px solid var(--rule);padding:13px 17px;min-height:51px;position:sticky;top:0;background:white;z-index:1}
+#results button,.related{display:block;width:100%;padding:13px 17px;border-bottom:1px solid #e7ebe8;overflow-wrap:anywhere}
+#results button:hover,.related:hover,.item:hover{background:#f0f6f4}
+#results button[aria-pressed="true"]{background:#e3f1ec;box-shadow:inset 4px 0 var(--teal)}
+small{font-size:12px;color:var(--muted);display:block;overflow-wrap:anywhere}
+#results strong,.related strong{font-weight:600;font-size:14px;display:block;margin-top:4px;line-height:1.35}
+#results small,.related small{color:var(--teal);font-weight:600}
+.tag{height:8px;width:8px;background:var(--dot);display:inline-block;vertical-align:1px;margin-right:6px;border-radius:50%}
+.center{background:radial-gradient(#dfe6e2 .8px,transparent .9px) 0 0/17px 17px,#fafbf8;display:flex;flex-direction:column}
+.center .section{position:static;background:#fafbf8}
+#map{display:flex;align-items:center;flex:1;min-height:330px}
+#drawing{display:block;width:100%;height:auto;max-height:100%;overflow:visible}
+svg text{user-select:none}svg g[role="button"]{cursor:pointer}
+svg g[role="button"]:hover rect,svg g[role="button"]:focus rect{stroke:var(--teal);stroke-width:2.5}
+#caption{font-size:13px;color:var(--muted);padding:15px;background:#fafbf8;border-top:1px solid var(--rule)}
+#caption button+button{margin-left:20px}#caption button,#more{color:var(--teal);font-weight:600;padding:4px 0}
+aside{border-left:1px solid var(--rule)}
+#info{padding:20px;overflow-wrap:anywhere}
+#info h2{margin:11px 0 13px}#info p{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;font-size:14px;max-height:260px;overflow:auto}
+#info code,footer code{font:12px/1.4 ui-monospace,monospace;overflow-wrap:anywhere;color:var(--muted)}
+#info code{display:block;margin:7px 0;user-select:all}
+#info .action{width:100%;margin-top:10px}
+.item{display:block;width:100%;font-size:14px;padding:12px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.item b{font-weight:600}.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:5px;background:var(--green);color:var(--teal);font-weight:600}
+summary{font-size:13px;padding:6px 10px;cursor:pointer}details{margin:10px 0}
+footer{font-size:12px;color:var(--muted);margin-top:12px;flex-wrap:wrap}
+#trace{font-size:13px;color:var(--teal);background:var(--green);padding:10px 16px;border-radius:9px;margin-bottom:12px;overflow-wrap:anywhere} #trace button{font-weight:bold;text-decoration:underline;margin-left:10px}
+#clear{color:var(--teal);font-size:13px}#clear:disabled{opacity:.45;cursor:default}
+.pad{padding:18px}
+@media(max-width:1050px){.layout{grid-template-columns:31% 1fr;height:auto;max-height:none}.left,.center{height:560px}aside{grid-column:span 2;border-top:1px solid var(--rule);border-left:none}.bar{flex-wrap:wrap}header output{display:none}}
+@media(max-width:680px){header{gap:8px}header span{font-size:13px;padding-left:10px}.layout{display:flex;flex-direction:column}.left{height:250px;flex:none;max-height:250px;border-bottom:1px solid var(--rule);border-right:0}.center{height:auto;overflow:visible}.bar input{flex-basis:100%}select{flex:1;max-width:50%}h1{font-size:27px}.section{padding:10px 13px;min-height:44px}#map{min-height:230px}.top{align-items:flex-end}#overview{white-space:nowrap;font-size:13px}.left .section{position:static}main{padding-top:17px}footer code{font-size:10px}}
+</style>
+</head>
+<body>
+<header><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.6"><path d="M2 9h10l9 14h9M2 23h10l9-14h9"/><path d="M2 16h28" stroke="#7fdacf"/></g></svg><b>Trialweft</b><span>Knowledge graph</span><output id="counts"></output></header>
+<main>
+<div class="top"><div><div class="kicker">Local research library</div><h1>Explore the evidence</h1></div><button class="action" id="overview">Project map</button></div>
+<div class="bar"><input id="query" type="search" aria-label="Search knowledge graph" placeholder="Search questions, documents, metrics or an exact ID"><select id="projects" aria-label="Project"><option value="">All projects</option></select><select id="kinds" aria-label="Record type"><option value="">All record types</option></select></div>
+<div id="trace" hidden></div>
+<div class="layout">
+<div class="left"><div class="section"><span class="kicker" id="matches" aria-live="polite">Results</span><button id="clear">Clear</button></div><div id="results"></div></div>
+<div class="center"><div class="section"><b id="chartTitle">Project map</b><small id="scale"></small></div><div id="map"><svg viewBox="0 0 610 520" id="drawing" role="group" aria-label="Interactive relationships"></svg></div><div id="caption"></div></div>
+<aside aria-live="polite"><div id="info"></div><div id="edges"></div></aside>
+</div>
+<footer><span>Offline snapshot · Source text is untrusted. Verify decisions against the original evidence.</span><code id="hash"></code></footer>
+</main>
+<noscript>Enable JavaScript for the offline viewer or use trialweft graph search on the JSON snapshot.</noscript>
+<script id="payload" type="application/json">@@DATA@@</script>
+<script>@@SCRIPT@@</script>
+</body></html>

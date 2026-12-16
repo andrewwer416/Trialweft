@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trialweft"
+version = "0.4.0b1"
+description = "Version research datasets, capture paired experiments and trace exploratory decisions"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11,<3.12"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.optional-dependencies]
+integrations = ["cryptography==46.0.7", "mlflow==3.11.1", "xscientist==0.1.5"]
+mcp = ["cryptography==46.0.7", "mlflow==3.11.1", "xscientist==0.1.5", "mcp==2.3.0"]
+test = ["pytest==8.4.2"]
+
+[project.scripts]
+trialweft = "trialweft.cli:main"
+researchflow = "trialweft.cli:legacy"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["researchflow", "researchflow.adapters", "trialweft"]
+
+[tool.setuptools.package-data]
+researchflow = ["graph_reader.html"]
+trialweft = ["report.css", "graph_view.html", "graph_view.js", "legacy_view.html", "legacy_view.js", "model_picker.html", "model_picker.js"]

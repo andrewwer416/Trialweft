@@ -287,7 +287,7 @@ def execute(args):
         return serve(project, args.port, host=args.host, local_port=args.local_port, cert=args.cert,
                      key=args.key, bind=args.bind, password_file=args.password_file,
                      require_password=args.require_password, html=args.html, library=args.library,
-                     workspace=args.workspace, imports=args.imports)
+                     workspace=args.workspace, imports=args.imports, mlflow_profiles=args.mlflow_profiles)
     project = Project(args.project or ".")
     match args.command:
         case "pins":

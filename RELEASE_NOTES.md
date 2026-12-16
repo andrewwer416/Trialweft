@@ -1,3 +1,10 @@
+# Trialweft 0.4.0b5
+
+- [Connect different MLflow servers to each project](docs/tracking.md). Test connections, choose experiments, browse runs, import selected runs or manually sync one page. Historical results stay unverified. Disconnecting preserves the evidence.
+- Add or rotate server profiles without restarting Docker. Anyone who can access the workspace can use its approved profiles. Keep the viewer private.
+- An unreadable imports directory now shows a warning while the notebook remains available. A read-only workspace disables writes.
+- [Rebuild once](SETUP.md#docker-compose-quick-start) to pick up the new Compose mount and viewer. Keep the same workspace volume.
+
 # Trialweft 0.4.0b4
 
 [Manage several projects in the browser](docs/server.md#display-your-own-project). Create a notebook, import a verified copy from a ZIP or server folder, and switch projects by URL. The default Compose deployment now allows writes to a new persistent workspace. Anyone who can reach its HTTP port can read, create and import projects. Keep it private or enable HTTPS with login. Existing project mounts stay read-only.

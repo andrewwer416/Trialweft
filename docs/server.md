@@ -44,6 +44,10 @@ Uploads support stored or deflated ZIPs up to 128 MiB, 256 MiB expanded, 8,192 e
 
 To make a folder of projects available, set `TRIALWEFT_IMPORTS=/srv/studies` once in `.env` and apply it with `docker compose up -d`. Use a trusted directory on the Docker host. Each immediate subdirectory containing `.trialweft` is a candidate. For example, `/srv/studies/retrieval/.trialweft` and `/srv/studies/ranking/.trialweft` appear separately. Refresh the page after adding directories. The mount is read-only. Every viewer with access can copy the listed projects.
 
+### Connect MLflow per project
+
+Follow the [MLflow profile guide](tracking.md) to list existing servers. Choose **Project settings** on a workspace project to test a connection, save experiment selections and import historical runs. Anyone with viewer access can use the configured profiles. Back up `/workspace/.connections/` with the workspace to preserve selections.
+
 ### Storage and backups
 
 Compose stores created and imported projects in the persistent `workspace` volume under `/workspace/<project-id>`. Recreating the container or running `docker compose down` retains them. **Do not run `docker compose down -v` if you want to keep named volumes.** Back up the volume or individual projects before moving deployments. Keep the same Compose project name when switching to a [prebuilt image](container_build.md#deploy-an-existing-image).
@@ -60,6 +64,7 @@ Other optional settings for `.env` follow. Only set the ones you need.
 | `TRIALWEFT_PROJECT` | Synthetic demo | Select one existing live project by its absolute directory. This mount stays read-only. |
 | `TRIALWEFT_WORKSPACE` | Named volume | Use an absolute path to a private writable directory on the host for managed copies. |
 | `TRIALWEFT_IMPORTS` | Empty volume | List projects under a trusted read-only parent directory for server imports. |
+| `TRIALWEFT_MLFLOW_PROFILES` | `./mlflow-profiles` | Mount a dedicated read-only folder of [MLflow server profiles](tracking.md). |
 | `TRIALWEFT_HOST` | Short names, single-label `.local` names and IPv4 addresses | Set an exact browser name such as `research.example.org` to use a full domain name. Omit the scheme and port. |
 | `TRIALWEFT_BIND` | `0.0.0.0` | Limit publishing to one server IPv4 interface. Use `127.0.0.1` for access from the server itself. |
 | `TRIALWEFT_PORT` | `15002` | Choose another free port above 1024 and use the same port in the browser. |
@@ -90,7 +95,7 @@ Open **https://research.example.org:15002/** and sign in as **trialweft** using 
 
 ## Run directly with Python
 
-[Install Trialweft](../SETUP.md) 0.4.0b4 or newer on the server. To manage multiple projects without Docker on a trusted network, run
+[Install Trialweft](../SETUP.md) 0.4.0b5 or newer on the server. To manage multiple projects without Docker on a trusted network, run
 
 ```bash
 trialweft serve --workspace "$HOME/trialweft-projects" --host 0.0.0.0 --port 15002
@@ -211,4 +216,6 @@ Keep both terminals open and visit **http://127.0.0.1:15002/** on your laptop. S
 | Certificate error | Use the exact hostname covered by the certificate. Check its chain, expiry and your browser's trust settings. |
 | HTTP 421 | Check the port. For a full domain name set `TRIALWEFT_HOST` in Compose or `--host` in the CLI. |
 | Repeated login prompt | Use username `trialweft`. A password file takes precedence over `TRIALWEFT_VIEWER_PASSWORD`, which also enables login on loopback. Restart after rotating secrets. |
+| Server imports unavailable | Give the container user read and directory traversal access to `TRIALWEFT_IMPORTS` and its project folders. No write permission is needed. Refresh after fixing access. |
+| Creation and imports paused | Give the container user read, write and directory traversal access to `TRIALWEFT_WORKSPACE`. Readable projects remain viewable. Check the numeric IDs in the logs. |
 | HTTP 503 | Trialweft could not validate the project. Run `trialweft --project /srv/studies/retrieval status` as the same account and check access to project files. |

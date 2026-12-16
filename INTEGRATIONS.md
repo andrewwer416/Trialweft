@@ -10,6 +10,8 @@ Use the [connection checks](docs/phase2_promotion.md) to verify protected projec
 
 ## MLflow and XScientist
 
+For the web workspace, use [per-project MLflow connections](docs/tracking.md). The core viewer uses server profiles with its own read-only client. The following instructions cover the separate SDK integrations.
+
 Choose existing MLflow experiments, an independent local XScientist research repository and a private evidence store. Keep operator settings outside worktrees. Configure authentication through the client environment. For a nonstandard internal CA, provide the certificate file where indicated. Use the pinned Python dependencies from the extra and check Git capabilities with `trialweft doctor` and `researchflow doctor --json`.
 
 ## CLI

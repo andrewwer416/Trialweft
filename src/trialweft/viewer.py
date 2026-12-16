@@ -32,6 +32,7 @@ def register(commands):
     pages.add_argument("--library", type=Path, help="A generated graph refresh directory")
     pages.add_argument("--workspace", type=Path, help="Persistent directory for creating and importing projects in the browser")
     cmd.add_argument("--imports", type=Path, help="Directory of trusted project folders available to copy into --workspace")
+    cmd.add_argument("--mlflow-profiles", type=Path, help="Trusted directory of MLflow servers for workspace projects")
     cmd.add_argument("--port", type=int, default=15002, help="Listening port (default 15002, 0 picks a free port)")
     cmd.add_argument("--local-port", type=int, help="Browser port if different from the remote SSH forwarding port")
     cmd.add_argument("--host", default="127.0.0.1",
@@ -165,6 +166,13 @@ class _Handler(BaseHTTPRequestHandler):
                 return
         return True
 
+    def _project_error(self, error):
+        # Do not log raw exceptions, which can contain paths or private research data.
+        print(f"Trialweft: project check failed ({type(error).__name__}). "
+              "Check the selected project's records and read permissions.", file=sys.stderr, flush=True)
+        self.send_error(503, "Project data could not be checked",
+                        "Check project file permissions and record integrity. See the Trialweft container logs.")
+
     def do_GET(self):
         if not self._authorize():
             return
@@ -174,8 +182,8 @@ class _Handler(BaseHTTPRequestHandler):
                 data = viewer.web.view(self.path)
             except KeyError:
                 return self.send_error(404)
-            except (ValueError, TypeError, OSError, AttributeError, RecursionError):
-                return self.send_error(503, "Project data could not be checked")
+            except (ValueError, TypeError, OSError, AttributeError, RecursionError) as exc:
+                return self._project_error(exc)
         elif viewer.pages:
             data = viewer.pages.get(self.path)
             if data is None:
@@ -184,8 +192,8 @@ class _Handler(BaseHTTPRequestHandler):
             from .report import render
             try:
                 data = render(viewer.project)
-            except (KeyError, ValueError, TypeError, OSError):
-                return self.send_error(503, "Project data could not be checked")
+            except (KeyError, ValueError, TypeError, OSError) as exc:
+                return self._project_error(exc)
         else:
             return self.send_error(404)
         kind = "application/json" if self.path.endswith(".json") else "text/html"
@@ -210,9 +218,12 @@ class _Handler(BaseHTTPRequestHandler):
             return self.send_error(501)
         from .workspace import MAX_UPLOAD
         routes = {"/projects": "name", "/projects/copy": "source", "/projects/upload": "archive"}
-        field = routes.get(self.path)
+        tracking = re.fullmatch(r"/projects/([a-f0-9]{32})/mlflow/(settings|experiments|save|remove|runs|import|sync)", self.path)
+        field = "tracking" if tracking else routes.get(self.path)
         if not field:
             return self.send_error(404)
+        if not viewer.web.workspace.writable and not (tracking and tracking[2] == "settings"):
+            return self._reply(403, canonical({"error": "Workspace is read-only. Check TRIALWEFT_WORKSPACE permissions."}))
         scheme = "https" if viewer.tls else "http"
         origin = f"{scheme}://{self.headers['Host'].lower()}"
         if (self.headers.get_all("Origin") != [origin]
@@ -227,6 +238,8 @@ class _Handler(BaseHTTPRequestHandler):
         size = int(sizes[0])
         if size > (MAX_UPLOAD if field == "archive" else 4096):
             return self._reply(413, canonical({"error": "Upload exceeds the size limit."}))
+        if tracking:
+            return self._tracking(tracking[1], tracking[2], size)
         if not viewer.writer.acquire(blocking=False):
             return self._reply(409, canonical({"error": "Another project is being saved. Try again shortly."}))
         try:
@@ -238,6 +251,34 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             viewer.writer.release()
         self._reply(201, canonical({"url": f"/projects/{key}"}))
+
+    def _tracking(self, identity, action, size):
+        # Use per-project locks in the tracking service. Other projects can keep
+        # working while a slow tracker answers a request.
+        web = self.server.web
+        try:
+            project = web.workspace.get(identity)
+        except KeyError:
+            return self._reply(404, canonical({"error": "Project not found."}))
+        except (ValueError, OSError, AttributeError, TypeError):
+            return self._reply(400, canonical({"error": "Project is unavailable."}))
+        try:
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValueError
+            doc = read_json(raw)
+            if not isinstance(doc, dict):
+                raise ValueError
+        except (ValueError, RecursionError):
+            return self._reply(400, canonical({"error": "Invalid MLflow request."}))
+        try:
+            result = web.tracking.dispatch(project, action, doc)
+            data = canonical(result)
+        except ValueError as exc:
+            return self._reply(400, canonical({"error": str(exc)[:200]}))
+        except (KeyError, OSError, TypeError, RecursionError, AttributeError, ArithmeticError, IndexError):
+            return self._reply(400, canonical({"error": "Could not complete the MLflow request. Check the server profile and project."}))
+        self._reply(200, data)
 
     def _write_project(self, field, size):
         web = self.server.web
@@ -262,9 +303,11 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def server(project, port, *, host="127.0.0.1", local_port=None, cert=None, key=None,
-           password=None, html=None, library=None, bind=None, workspace=None, imports=None):
+           password=None, html=None, library=None, bind=None, workspace=None, imports=None, mlflow_profiles=None):
     if not 0 <= port <= 65535 or local_port is not None and not 1 <= local_port <= 65535:
         raise ValueError("Choose port 0–65535 and a local port of 1–65535")
+    if mlflow_profiles is not None and workspace is None:
+        raise ValueError("--mlflow-profiles needs --workspace")
     if imports is not None and workspace is None:
         raise ValueError("--imports needs --workspace")
     if sum((project is not None or workspace is not None, html is not None, library is not None)) != 1:
@@ -296,7 +339,7 @@ def server(project, port, *, host="127.0.0.1", local_port=None, cert=None, key=N
     policy = _script_policy() if pages else POLICY
     if workspace is not None:
         from .project_web import ProjectWeb
-        web = ProjectWeb(workspace, project, imports)
+        web = ProjectWeb(workspace, project, imports, mlflow_profiles)
         policy = web.policy
     if bind is not None:
         address = str(IPv4Address(bind))

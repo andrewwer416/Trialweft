@@ -274,3 +274,73 @@ def test_write_auth_origin_and_limits(tmp_path, monkeypatch):
         assert post(http, "/projects", b'{"name":"X","path":"y"}', Authorization=login)[0] == 400
         assert http.web.workspace.list() == []
         assert post(http, "/projects", body, Authorization=login)[0] == 201
+
+
+def test_mount_warnings_are_recoverable(tmp_path, monkeypatch, caplog):
+    from trialweft.workspace import Workspace
+
+    sources = tmp_path / "private-lab"
+    project = Project.init(tmp_path / "report", name="Mounted study")
+    with running(project, 0, workspace=tmp_path / "area", imports=sources) as http:
+        status, _, page = fetch(http)
+        assert status == 200 and b"Mounted study" in page and b"TRIALWEFT_IMPORTS" in page
+        assert str(sources) not in caplog.text
+        status, result = post(http, "/projects", b'{"name":"Available"}')
+        assert status == 201
+        url = json.loads(result)["url"]
+        Project.init(sources / "one", name="Recovered source")
+        page = fetch(http)[2]
+        assert b"TRIALWEFT_IMPORTS" not in page and b"Recovered source" in page
+        monkeypatch.setattr(Workspace, "writable", property(lambda self: False))
+        status, _, page = fetch(http, url)
+        assert status == 200 and b"TRIALWEFT_WORKSPACE" in page and b"Available" in page
+        assert post(http, "/projects", b'{"name":"Denied"}')[0] == 403
+        assert post(http, url + "/mlflow/save", b"{}")[0] == 403
+        assert post(http, url + "/mlflow/settings", b"{}")[0] == 200
+
+
+def test_tracking_workspace_api(tmp_path, monkeypatch):
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    with pytest.raises(ValueError, match="workspace"):
+        server(None, 0, mlflow_profiles=profiles)
+    with running(None, 0, workspace=tmp_path / "area", mlflow_profiles=profiles) as http:
+        def create():
+            status, data = post(http, "/projects", b'{"name":"Notebook"}')
+            assert status == 201
+            return json.loads(data)["url"]
+
+        first, other = create(), create()
+        route = first + "/mlflow/"
+        assert b"Project settings" in fetch(http, first)[2]
+        assert json.loads(post(http, route + "settings", b"{}")[1])["profiles"] == []
+        (profiles / "lab.json").write_text('{"uri":"https://example.invalid","token_file":"auth"}')
+        (profiles / "auth").write_text("private-value")
+        status, data = post(http, route + "settings", b"{}")
+        assert status == 200 and b"private-value" not in data
+        assert json.loads(data)["profiles"] == [{"id": "lab", "uri": "https://example.invalid"}]
+        assert post(http, route + "settings", b"{}", Origin="http://another.example")[0] == 403
+        assert post(http, route + "settings", b"{}", **{"X-Trialweft": ""})[0] == 403
+        assert post(http, route + "settings", b"x" * 4097)[0] == 413
+        assert post(http, route + "settings", b"[]")[0] == 400
+        assert post(http, route + "experiments", b'{"id":"lab","uri":"https://other.invalid"}')[0] == 400
+        assert post(http, "/projects/" + "0" * 32 + "/mlflow/settings", b"{}")[0] == 404
+        assert post(http, "/mlflow/settings", b"{}")[0] == 404
+        assert fetch(http, route + "settings")[0] == 404
+
+        def request(self, route, body=None):
+            if route == "experiments/search":
+                return {"experiments": [{"experiment_id": "1", "lifecycle_stage": "active"}]}
+            run = {"info": {"run_id": "a" * 32, "experiment_id": "1", "run_name": "<test>",
+                            "lifecycle_stage": "active", "status": "FINISHED", "start_time": 1, "end_time": 2},
+                   "data": {"metrics": [{"key": "reward", "value": 5.1}]}}
+            return {"runs": [run]} if route == "runs/search" else {"run": run}
+
+        monkeypatch.setattr("trialweft.mlflow_client.Profile._request", request)
+        assert post(http, route + "save", b'{"id":"lab","experiments":["1"]}')[0] == 200
+        payload = b'{"id":"lab","experiment":"1"}'
+        assert post(http, other + "/mlflow/sync", payload)[0] == 400
+        assert json.loads(post(http, route + "sync", payload)[1])["imported"] == 1
+        page = fetch(http, first)[2]
+        assert b"&lt;test&gt;" in page and b"reward 5.1" in page and b"Historical, unverified" in page
+        assert b"private-value" not in page and b"Historical, unverified" not in fetch(http, other)[2]

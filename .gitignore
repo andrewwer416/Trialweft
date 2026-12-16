@@ -15,3 +15,4 @@ dist/
 *.key
 *.gguf
 *.safetensors
+mlflow-profiles/

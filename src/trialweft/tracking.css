@@ -1,0 +1,25 @@
+#tracking{width:min(740px,94%);max-height:90vh;overflow-y:auto}
+#tracking [hidden]{display:none}
+.tracking-header,.tracking-line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tracking-header{padding-bottom:18px;border-bottom:1px solid var(--rule)}
+.tracking-header h2{margin-top:5px}
+.tracking-header small{color:var(--green);font-weight:650;overflow-wrap:anywhere}
+.tracking-line{margin:18px 0 10px;align-items:flex-end;justify-content:flex-start}
+.tracking-line label{flex:1;min-width:min(220px,100%);margin:0}
+.tracking-line select,#tracking button{margin:0}
+.tracking-line select{margin-top:5px}
+#tracking small{overflow-wrap:anywhere}
+#tracking-setup,#tracking-runs,#tracking-message:not(:empty){margin:20px 0 0;padding:16px;background:#f3f6f2;border-radius:10px}
+#tracking-setup pre{margin-bottom:8px}
+#tracking-message:not(:empty){color:var(--green);font-weight:600}
+#tracking-message.error:not(:empty){color:#893c24;background:#fff1e9}
+#tracking-view,#tracking-copy{margin-top:12px!important}
+.tracking-choices{max-height:29vh;overflow:auto;margin:10px 0;background:white}
+.tracking-choices label{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--rule);padding:9px 6px;margin:0;overflow-wrap:anywhere}
+.tracking-choices label:hover{background:#e9f4ef}
+.tracking-choices input{width:17px;height:17px;flex-shrink:0;accent-color:var(--green)}
+.tracking-choices small{display:block}
+#tracking-remove{color:#893c24}
+#tracking-open{font-size:14px}
+@media(max-width:930px){.switcher{flex-wrap:wrap}.switcher select{min-width:190px}}
+@media(max-width:680px){#tracking-open{grid-column:1/-1}.switcher select{min-width:0}.tracking-header h2{font-size:25px}}

@@ -4,13 +4,23 @@ from base64 import b64encode
 from hashlib import sha256
 from html import escape
 from importlib.resources import files
+import logging
+import os
 from pathlib import Path
 import re
 
 from .project import Project
+from .project_tracking import ProjectTracking
 from .report import page, render
 from .viewer import POLICY
 from .workspace import MAX_UPLOAD, Workspace
+
+
+_LOG = logging.getLogger(__name__)
+_WORKSPACE_WARNING = ("Project creation and imports are paused. Check read, write and directory access "
+                      "for TRIALWEFT_WORKSPACE, then refresh.")
+_IMPORTS_WARNING = ("Server imports are unavailable. Check read and directory access for "
+                    "TRIALWEFT_IMPORTS, then refresh.")
 
 
 def _asset(name):
@@ -18,31 +28,44 @@ def _asset(name):
 
 
 class ProjectWeb:
-    def __init__(self, root, mounted, imports):
-        self.workspace = Workspace(Path(root))
+    def __init__(self, root, mounted, imports, mlflow_profiles=None):
+        self.workspace = Workspace(Path(root), allow_read_only=True)
+        self._warnings = set()
         self.root = self.workspace.root
+        self.tracking = ProjectTracking(self.root, mlflow_profiles)
         self.mounted = mounted
         self.imports = Path(imports) if imports is not None else None
-        if self.imports and (self.imports.is_symlink() or not self.imports.is_dir()):
-            raise ValueError("Choose an existing directory of projects for --imports")
-        self.script = _asset("workspace.js")
+        if self.imports and self.imports.is_symlink():
+            raise ValueError("Choose a directory without a symlink for --imports")
+        self.script = _asset("workspace.js") + "\n" + _asset("tracking.js")
+        self.dialog = _asset("tracking.html")
         digest = b64encode(sha256(self.script.encode()).digest()).decode()
         self.policy = POLICY + f"; script-src 'sha256-{digest}'; connect-src 'self'"
-        self.style = _asset("workspace.css")
+        self.style = _asset("workspace.css") + "\n" + _asset("tracking.css")
 
-    def sources(self):
+    def sources(self, warnings=None):
         if self.mounted:
             yield "mounted", self.mounted, "Current mount"
-        if self.imports:
-            for path in sorted(self.imports.iterdir()):
+        if not self.imports:
+            return
+        # The imports directory is optional. Never require it to render a report.
+        try:
+            if self.imports.is_symlink() or not os.access(self.imports, os.R_OK | os.X_OK):
+                raise PermissionError
+            entries = sorted(self.imports.iterdir())
+        except OSError:
+            if warnings is not None:
+                warnings.append(_IMPORTS_WARNING)
+            return
+        for path in entries:
+            try:
                 if path.name.startswith(".") or path.is_symlink() or not path.is_dir():
                     continue
-                try:
-                    project = Project(path)
-                    key = sha256(path.name.encode()).hexdigest()
-                except (OSError, ValueError, TypeError, AttributeError, RecursionError):
-                    continue
-                yield key, project, path.name
+                project = Project(path)
+                key = sha256(path.name.encode()).hexdigest()
+            except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+                continue
+            yield key, project, path.name
 
     def copy(self, source, expected):
         for key, project, _ in self.sources():
@@ -74,23 +97,38 @@ class ProjectWeb:
         return render(project, **options)
 
     def controls(self, selected):
-        items = self.workspace.list()
+        warnings = []
+        try:
+            items = self.workspace.list()
+        except OSError:
+            items = []
+            warnings.append("The project list is unavailable. Check TRIALWEFT_WORKSPACE and refresh.")
+        disabled = ""
+        if not self.workspace.writable:
+            warnings.append(_WORKSPACE_WARNING)
+            disabled = " disabled"
         title = f"{self.mounted.name} · Mounted" if self.mounted else "Choose a project"
         choices = [f'<option value="/">{escape(title)}</option>']
         for key, name in items:
             current = " selected" if key == selected else ""
             choices.append(f'<option value="/projects/{key}"{current}>{escape(name)} · {key[:8]}</option>')
         sources = "".join(f'<option value="{key}">{escape(p.name)} · {escape(label)}</option>'
-                          for key, p, label in self.sources())
+                          for key, p, label in self.sources(warnings))
         if sources:
             sources = f"""<fieldset><legend>Or copy from the server</legend>
                 <select name="source" aria-label="Server project"><option value="">Select a project…</option>{sources}</select>
                 </fieldset>"""
+        # Keep private paths, names and exception text out of the page and logs.
+        for message in set(warnings) - self._warnings:
+            _LOG.warning("Trialweft: %s (uid=%d gid=%d)", message, os.geteuid(), os.getegid())
+        self._warnings = set(warnings)
+        notices = "".join(f'<p class="mount-warning" role="status">{escape(msg)}</p>' for msg in warnings)
         return f"""<div class="projectbar"><div class="switcher">
           <label for="project">Project</label><select id="project">{''.join(choices)}</select>
-          <button type="button" data-dialog="load">Import project</button>
-          <button type="button" class="primary" data-dialog="create">+ New project</button>
-        </div></div>
+          <button type="button" id="tracking-open">Project settings</button>
+          <button type="button" data-dialog="load"{disabled}>Import project</button>
+          <button type="button" class="primary" data-dialog="create"{disabled}>+ New project</button>
+        </div>{notices}</div>
         <dialog id="create" aria-labelledby="create-title"><form>
           <h2 id="create-title">New project</h2>
           <p>Start an empty research notebook in this workspace.</p>
@@ -111,4 +149,5 @@ class ProjectWeb:
           <p role="alert"></p>
           <div class="actions"><button type="button">Cancel</button><button class="primary">Import copy</button></div>
         </form></dialog>
+        {self.dialog}
         <script>{self.script}</script>"""

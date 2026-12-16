@@ -23,6 +23,21 @@ def _details(label, data):
     return f"<details><summary>{h(label)}</summary><pre>{text}</pre></details>"
 
 
+def _history(row):
+    metadata = row["metadata"]
+    if row["name"] != "mlflow-history" or metadata.get("schema_version") != "trialweft.mlflow-history.v1":
+        return ""
+    source, metrics = metadata.get("source"), metadata.get("metrics")
+    if not isinstance(source, dict) or not isinstance(metrics, dict):
+        return ""
+    title = h(str(metadata.get("name", "")))
+    experiment = h(str(source.get("experiment_id", "")))
+    preview = " · ".join(f"{h(key)} {h(str(value))}" for key, value in list(metrics.items())[:5])
+    if len(metrics) > 5:
+        preview += f" · {len(metrics) - 5} more"
+    return f'<p><b>{title}</b> · Experiment {experiment} · Historical, unverified</p><p>{preview}</p>'
+
+
 def _comparison(comp):
     metric = h(comp["metric"])
     pairs = comp["pairs"]
@@ -95,7 +110,7 @@ def render(project: Project, *, toolbar="", policy=POLICY, extra_css="", note=""
     for row in datasets:
         parents = "".join(f' · <a href="#data-{pid}">Parent {pid[:12]}</a>' for pid in row["parents"])
         versions += f"""<article id="data-{row["id"]}"><h3>{h(row["name"])} <small>{h(str(row["file_count"]))} {"file" if row["file_count"] == 1 else "files"} · {row["size"]:,} bytes</small></h3>
-            <p>{h(row["message"])}{parents}</p>{_details("Version · " + row["id"][:12], row)}</article>"""
+            {_history(row)}<p>{h(row["message"])}{parents}</p>{_details("Version · " + row["id"][:12], row)}</article>"""
     body = f"""<div class="heading"><span>Research notebook</span><time>{timestamp}</time></div>
         <h1>{name}</h1><p>{summary}</p>{note}
         <section id="decisions"><div class="heading"><span>Decisions · {len(queue)}</span>

@@ -1,4 +1,66 @@
-# Import a finished MLflow run
+# Connect an existing MLflow server
+
+A Trialweft workspace can use several MLflow instances. Each project remembers its own connections and experiment selections. For example, an autonomy project can use experiment `1` on one server while a retrieval project uses experiment `1` on another. One project can also collect results from both.
+
+Use the **browser** to recover historical results, including runs with missing code provenance. Use the [CLI study import](#import-a-finished-mlflow-run) when a run has enough evidence to support a paired study. Both paths read existing servers. Trialweft never starts MLflow or writes to it.
+
+## Make a server available
+
+Start with Trialweft 0.4.0b5 or newer. The browser uses the [MLflow REST API](https://mlflow.org/docs/latest/api_reference/rest-api.html) for experiment search, run search and run lookup. The core image includes this client. You need a tracking URL reachable **from the Trialweft container** and permission to read the experiments and runs. Inside the container, `localhost` refers to Trialweft itself.
+
+For Docker Compose, create `mlflow-profiles/` beside the Compose file. This folder is ignored by Git and mounted read-only. Create it before the first start so your account owns it. To use an existing private directory instead, set `TRIALWEFT_MLFLOW_PROFILES=/srv/trialweft/profiles` in `.env` and apply that mount once. Keep any existing Compose overrides when upgrading.
+
+```bash
+git pull --ff-only
+mkdir -p mlflow-profiles
+docker compose up -d --build
+```
+
+For Python, start the viewer with `trialweft serve --workspace /srv/trialweft/projects --mlflow-profiles /srv/trialweft/profiles`. Keep profiles outside project, imports and workspace directories. Give the viewer account directory traversal, listing and file read access. Restrict write access to the operator.
+
+Create one JSON file per existing server. File names such as `autonomy.json` and `retrieval.json` become the dropdown names. Use lowercase letters and digits, with hyphens and underscores allowed after the first character, up to 64 characters. Trialweft rereads the directory on each request. Select **Refresh list** to pick up changes without restarting Docker.
+
+**Private LAN example** for `mlflow-profiles/autonomy.json` when your existing server accepts unauthenticated HTTP. Replace the host, port and experiment ID with yours.
+
+```json
+{
+  "uri": "http://mlflow-rl:5000",
+  "allow_http": true,
+  "experiment_ids": ["1"]
+}
+```
+
+**HTTPS example** for `mlflow-profiles/retrieval.json` with an internal CA and bearer authentication.
+
+```json
+{
+  "uri": "https://tracking.example.org/mlflow",
+  "ca_file": "company-ca.pem",
+  "token_file": "retrieval.token",
+  "experiment_ids": ["1", "41"],
+  "param_keys": ["seed", "top_k"],
+  "tag_keys": ["mlflow.source.git.commit"]
+}
+```
+
+- Use the tracking base URL without credentials, query parameters, a UI fragment or the API suffix. Redirects are disabled. HTTP requires explicit consent and cannot use credential or CA files.
+- For HTTPS, omit `ca_file` for standard trust. Otherwise supply a PEM CA bundle. Use `token_file` for one raw bearer token or `basic_file` for one `username:password` line. Omit both for anonymous access. Refer to regular files in the same folder by simple file name, without paths, symlinks or a `.json` suffix. These files stay on the server.
+- Restrict `experiment_ids` to a nonempty list of up to 128 decimal strings. Omit the field to expose every discoverable experiment the account can read. Omit `param_keys` and `tag_keys` to exclude all parameters and tags. Each can list up to 32 exact keys.
+- **Everyone with viewer access can use every available profile.** Project selections organize data within a trusted workspace. For separate access permissions, use separate workspaces and viewers with distinct profile folders. Limit network access and use [HTTPS with login](server.md#optional-https-with-compose) for private results. Use read-only MLflow credentials.
+
+## Select experiments and import runs
+
+1. Open a workspace project. On the read-only **Mounted** report, use **Import a copy** first. For a raw MLflow experiment, start with **+ New project** or use an existing project. No ZIP or Git checkout is required.
+2. Open **Project settings**, select the **MLflow server**, then **Test & discover**. Check the experiments you want and choose **Save connection**. You can save up to 32 experiments per server from the first ten search pages (up to 500 upstream results). Use **More experiments** even if filtering leaves the first page empty.
+3. Choose a **Connected experiment** and select **Browse runs**. Check finished runs and use **Import selected**, or **Sync this page** to check up to ten runs and skip unfinished ones. Use **Next runs** to continue. Sync is manual. If the list changes before syncing, browse again.
+4. Select **View imported datasets**. Each finished run creates a version of `mlflow-history` with its name, times, latest finite metrics, approved metadata, server alias, endpoint digest, experiment ID and run ID. Open **Version** for details. Restore the dataset to read the full `snapshot.json`. The browser skips full time series and artifact downloads.
+5. Switch projects and repeat with the appropriate server. **Disconnect** removes the selection and preserves imported history. Project handoffs carry the datasets. Credentials and connection settings stay behind. Back up the workspace including `.connections/` to retain selections, and protect the profiles separately.
+
+A repeat import checks the endpoint and run ID, reuses identical results and flags changed snapshots while retaining the original. Retry interrupted batches safely. A changed endpoint under the same alias requires disconnecting and reconnecting. If a profile disappears, check JSON syntax, file names and container read permissions. For connection errors, check the hostname from inside Docker, the tracking base URL, the CA and MLflow access permissions.
+
+Historical snapshots are **unverified**. They preserve results without guessing a Git commit, training command or study arm. Use [legacy reconstruction](legacy.md) to review other evidence. For a paired comparison, use the separate study import below.
+
+## Import a finished MLflow run
 
 Install the optional `trialweft[integrations]` extra. Choose a local project and study with pinned datasets. The study defines the primary metric, direction and any candidate limits. Supply the exact upstream run ID, the local study ID, arm and seed. The command reads an existing run and records one exploratory attempt. It uses the tracker API and its same-origin artifact proxy. It writes only to private local storage.
 

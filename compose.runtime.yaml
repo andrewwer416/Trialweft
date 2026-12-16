@@ -13,6 +13,7 @@ services:
       - "${TRIALWEFT_PROJECT:-demo}:/project:ro"
       - "${TRIALWEFT_WORKSPACE:-workspace}:/workspace"
       - "${TRIALWEFT_IMPORTS:-imports}:/imports:ro"
+      - "${TRIALWEFT_MLFLOW_PROFILES:-./mlflow-profiles}:/mlflow-profiles:ro"
     command:
       - --project
       - /project
@@ -21,6 +22,8 @@ services:
       - /workspace
       - --imports
       - /imports
+      - --mlflow-profiles
+      - /mlflow-profiles
       - --host
       - "${TRIALWEFT_HOST:-0.0.0.0}"
       - --bind

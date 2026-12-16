@@ -1,0 +1,52 @@
+<dialog id="tracking" aria-labelledby="tracking-heading">
+  <div class="tracking-header">
+    <div><small id="tracking-title">Project settings</small><h2 id="tracking-heading">MLflow connections</h2></div>
+    <button id="tracking-close" aria-label="Close project settings">Close</button>
+  </div>
+  <div id="tracking-mounted" hidden>
+    <p>The mounted report is read-only. Create a workspace project or import an independent copy to connect MLflow.</p>
+    <button id="tracking-copy">Import a copy</button>
+  </div>
+  <div id="tracking-main" hidden>
+    <p>Choose a server for this project. Each connection has its own experiment selection.</p>
+    <div class="tracking-line">
+      <label>MLflow server<select id="tracking-server"></select></label>
+      <button id="tracking-test">Test &amp; discover</button>
+      <button id="tracking-refresh">Refresh list</button>
+    </div>
+    <small id="tracking-uri"></small>
+    <div id="tracking-setup" hidden>
+      <h3>No approved servers found</h3>
+      <p>On the server, put an approved profile such as <code>lab.json</code> in the private MLflow profiles folder.
+      The default Compose folder is <code>mlflow-profiles/</code> beside the Compose file. Select <strong>Refresh list</strong> after saving.</p>
+      <pre>{"uri":"https://mlflow.example.org","experiment_ids":["1"]}</pre>
+      <small>Use a profile per server. Everyone with access to this workspace can use these profiles. Keep credentials in separate server files.</small>
+    </div>
+    <fieldset id="tracking-experiments" hidden>
+      <legend>Experiments to connect</legend>
+      <div id="tracking-options" class="tracking-choices"></div>
+      <div class="tracking-line">
+        <button id="tracking-more" hidden>More experiments</button>
+        <button id="tracking-save" class="primary">Save connection</button>
+      </div>
+    </fieldset>
+    <div class="tracking-line" id="tracking-saved" hidden>
+      <label>Connected experiment<select id="tracking-experiment"></select></label>
+      <button id="tracking-list">Browse runs</button>
+      <button id="tracking-remove">Disconnect</button>
+    </div>
+    <div id="tracking-runs" hidden>
+      <h3>Runs</h3>
+      <p>Import finished runs as historical data. Snapshots include the latest metrics and approved metadata. They do not count as verified attempts.</p>
+      <div id="tracking-rows" class="tracking-choices"></div>
+      <div class="tracking-line">
+        <button id="tracking-import" class="primary">Import selected</button>
+        <button id="tracking-sync">Sync this page</button>
+        <button id="tracking-next" hidden>Next runs</button>
+      </div>
+      <small>Sync checks up to ten runs at a time. Existing snapshots stay unchanged.</small>
+    </div>
+  </div>
+  <p id="tracking-message" role="status" aria-live="polite"></p>
+  <button id="tracking-view" hidden>View imported datasets</button>
+</dialog>

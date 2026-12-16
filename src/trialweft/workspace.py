@@ -99,14 +99,18 @@ def _unpack(stream, path):
 class Workspace:
     """Only generated IDs select directories. Project titles are display data."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, allow_read_only=False):
         root = Path(root).absolute()
         if any(p.is_symlink() for p in (root, *root.parents)):
             raise ValueError("Choose a workspace without symbolic links")
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.root = root.resolve()
-        if not os.access(self.root, os.R_OK | os.W_OK | os.X_OK):
+        if not allow_read_only and not self.writable:
             raise ValueError("Workspace needs read and write access for the current user")
+
+    @property
+    def writable(self):
+        return os.access(self.root, os.R_OK | os.W_OK | os.X_OK)
 
     def get(self, identity: str) -> Project:
         if not isinstance(identity, str) or not _ID.fullmatch(identity):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trialweft"
-version = "0.4.0b4"
+version = "0.4.0b5"
 description = "Version research datasets, capture paired experiments and trace exploratory decisions"
 readme = "README.md"
 license = "MIT"
@@ -35,4 +35,4 @@ include = ["researchflow", "researchflow.adapters", "trialweft"]
 
 [tool.setuptools.package-data]
 researchflow = ["graph_reader.html"]
-trialweft = ["report.css", "workspace.js", "workspace.css", "graph_view.html", "graph_view.js", "legacy_view.html", "legacy_view.js", "model_picker.html", "model_picker.js"]
+trialweft = ["report.css", "workspace.js", "workspace.css", "tracking.html", "tracking.js", "tracking.css", "graph_view.html", "graph_view.js", "legacy_view.html", "legacy_view.js", "model_picker.html", "model_picker.js"]

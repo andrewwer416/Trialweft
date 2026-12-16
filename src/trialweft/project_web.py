@@ -11,6 +11,7 @@ import re
 
 from .project import Project
 from .project_tracking import ProjectTracking
+from .publishing import Publications
 from .report import page, render
 from .viewer import POLICY
 from .workspace import MAX_UPLOAD, Workspace
@@ -28,11 +29,13 @@ def _asset(name):
 
 
 class ProjectWeb:
-    def __init__(self, root, mounted, imports, mlflow_profiles=None):
+    def __init__(self, root, mounted, imports, mlflow_profiles=None, *, authenticated=False):
         self.workspace = Workspace(Path(root), allow_read_only=True)
         self._warnings = set()
         self.root = self.workspace.root
         self.tracking = ProjectTracking(self.root, mlflow_profiles)
+        self.publications = Publications(self.workspace, os.environ.get("TRIALWEFT_RENDER_QUEUE"),
+                                         os.environ.get("TRIALWEFT_PAGES_PROFILES"), authenticated=authenticated)
         self.mounted = mounted
         self.imports = Path(imports) if imports is not None else None
         if self.imports and self.imports.is_symlink():
@@ -41,6 +44,11 @@ class ProjectWeb:
         self.dialog = _asset("tracking.html")
         digest = b64encode(sha256(self.script.encode()).digest()).decode()
         self.policy = POLICY + f"; script-src 'sha256-{digest}'; connect-src 'self'"
+        script = _asset("publishing.js")
+        digest = b64encode(sha256(script.encode()).digest()).decode()
+        self.publish_policy = POLICY + f"; script-src 'sha256-{digest}'; connect-src 'self'; frame-src 'self'"
+        self.publish_page = (_asset("publishing.html").replace("/*STYLE*/", _asset("report.css") + _asset("publishing.css"))
+                             .replace("/*SCRIPT*/", script)).encode()
         self.style = _asset("workspace.css") + "\n" + _asset("tracking.css")
 
     def sources(self, warnings=None):
@@ -125,6 +133,7 @@ class ProjectWeb:
         notices = "".join(f'<p class="mount-warning" role="status">{escape(msg)}</p>' for msg in warnings)
         return f"""<div class="projectbar"><div class="switcher">
           <label for="project">Project</label><select id="project">{''.join(choices)}</select>
+          <a href="/publishing" class="publish-link">Publishing</a>
           <button type="button" id="tracking-open">Project settings</button>
           <button type="button" data-dialog="load"{disabled}>Import project</button>
           <button type="button" class="primary" data-dialog="create"{disabled}>+ New project</button>

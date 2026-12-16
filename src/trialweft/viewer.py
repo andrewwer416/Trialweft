@@ -15,6 +15,7 @@ import re
 import socket
 import ssl
 import sys
+from zipfile import BadZipFile
 
 from researchflow.hashing import canonical, read_file, read_json, sha
 
@@ -177,6 +178,10 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._authorize():
             return
         viewer = self.server
+        if viewer.web and self.path == "/publishing":
+            return self._reply(200, viewer.web.publish_page, "text/html", policy=viewer.web.publish_policy)
+        if viewer.web and self.path.startswith(("/publishing/", "/sites/")):
+            return self._site_asset()
         if viewer.web:
             try:
                 data = viewer.web.view(self.path)
@@ -199,12 +204,40 @@ class _Handler(BaseHTTPRequestHandler):
         kind = "application/json" if self.path.endswith(".json") else "text/html"
         self._reply(200, data, kind)
 
-    def _reply(self, status, data, kind="application/json"):
+    def _site_asset(self):
+        try:
+            data, kind, mode = self.server.web.publications.asset(self.path)
+        except (KeyError, ValueError, OSError, TypeError, BadZipFile, RecursionError):
+            return self.send_error(404)
+        if mode == "download":
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Disposition", 'attachment; filename="trialweft-pages.zip"')
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            return self.wfile.write(data)
+        policy = ("default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; "
+                  "img-src 'self' data:; base-uri 'none'; form-action 'none'")
+        if mode == "live":
+            # Only the pinned MndSite layout initializer and four theme variants.
+            policy += ("; connect-src 'self'; script-src 'self' "
+                       "'sha256-WpxBerBkMDS5oNF7br9ERn7pL34sLdYnGJLlBJxtFnw=' "
+                       "'sha256-iX9LRPdLBV4jlGfQ+1qGl2+8iQlVITwJKum0Gqg4bTQ=' "
+                       "'sha256-gXeSPRjYmm95FNBn9vKBbVEXNe6Q4IXQwjICMFm/XcE=' "
+                       "'sha256-BQwvogkyw8AGbNDQlXReId5Ql4MdhODCxVBiIkTkErA=' "
+                       "'sha256-yGx0CEN4By6SqlPnYWv6ySOjwFTAugwKv2Y/1FOTrD0=' "
+                       "'sha256-eHDavqdD1urj8VqeJT/gyFOipDaq90oTxrpVmiVWucU='")
+        return self._reply(200, data, kind, policy=policy, framed=mode == "preview")
+
+    def _reply(self, status, data, kind="application/json", *, policy=None, framed=False):
         self.send_response(status)
-        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Type", kind + ("; charset=utf-8" if kind.startswith(("text/", "application/json")) else ""))
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", self.server.policy + "; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", (policy or self.server.policy)
+                         + ("; frame-ancestors 'self'" if framed else "; frame-ancestors 'none'"))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
@@ -219,10 +252,12 @@ class _Handler(BaseHTTPRequestHandler):
         from .workspace import MAX_UPLOAD
         routes = {"/projects": "name", "/projects/copy": "source", "/projects/upload": "archive"}
         tracking = re.fullmatch(r"/projects/([a-f0-9]{32})/mlflow/(settings|experiments|save|remove|runs|import|sync)", self.path)
-        field = "tracking" if tracking else routes.get(self.path)
+        publication = re.fullmatch(r"/publishing/(state|save|build|status|publish|check)", self.path)
+        field = "publication" if publication else "tracking" if tracking else routes.get(self.path)
         if not field:
             return self.send_error(404)
-        if not viewer.web.workspace.writable and not (tracking and tracking[2] == "settings"):
+        if (not viewer.web.workspace.writable and not (tracking and tracking[2] == "settings")
+                and not (publication and publication[1] in ("state", "status"))):
             return self._reply(403, canonical({"error": "Workspace is read-only. Check TRIALWEFT_WORKSPACE permissions."}))
         scheme = "https" if viewer.tls else "http"
         origin = f"{scheme}://{self.headers['Host'].lower()}"
@@ -236,8 +271,11 @@ class _Handler(BaseHTTPRequestHandler):
                 or self.headers.get_all("Content-Type") != [kind]):
             return self._reply(400, canonical({"error": "Invalid upload headers."}))
         size = int(sizes[0])
-        if size > (MAX_UPLOAD if field == "archive" else 4096):
+        limit = MAX_UPLOAD if field == "archive" else 384 * 1024 if publication else 4096
+        if size > limit:
             return self._reply(413, canonical({"error": "Upload exceeds the size limit."}))
+        if publication:
+            return self._publishing(publication[1], size)
         if tracking:
             return self._tracking(tracking[1], tracking[2], size)
         if not viewer.writer.acquire(blocking=False):
@@ -251,6 +289,20 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             viewer.writer.release()
         self._reply(201, canonical({"url": f"/projects/{key}"}))
+
+    def _publishing(self, action, size):
+        from .publishing import PublicationError
+        try:
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValueError
+            result = self.server.web.publications.dispatch(action, read_json(raw))
+            data = canonical(result)
+        except PublicationError as error:
+            return self._reply(400, canonical({"error": str(error)[:240]}))
+        except (ValueError, OSError, KeyError, TypeError, RecursionError, AttributeError, ArithmeticError, IndexError):
+            return self._reply(400, canonical({"error": "Check the publication settings, project data and server permissions."}))
+        return self._reply(200, data)
 
     def _tracking(self, identity, action, size):
         # Use per-project locks in the tracking service. Other projects can keep
@@ -339,7 +391,7 @@ def server(project, port, *, host="127.0.0.1", local_port=None, cert=None, key=N
     policy = _script_policy() if pages else POLICY
     if workspace is not None:
         from .project_web import ProjectWeb
-        web = ProjectWeb(workspace, project, imports, mlflow_profiles)
+        web = ProjectWeb(workspace, project, imports, mlflow_profiles, authenticated=authorization is not None)
         policy = web.policy
     if bind is not None:
         address = str(IPv4Address(bind))

@@ -1,0 +1,33 @@
+# Add with -f compose.publishing.yaml after compose.yaml or compose.runtime.yaml.
+services:
+  trialweft:
+    depends_on:
+      - mndsite
+    environment:
+      TRIALWEFT_RENDER_QUEUE: /render
+      TRIALWEFT_PAGES_PROFILES: /pages-profiles
+    volumes:
+      - "${TRIALWEFT_PAGES_PROFILES:-./pages-profiles}:/pages-profiles:ro"
+      - type: volume
+        source: render
+        target: /render
+        volume:
+          nocopy: true  # The renderer initializes a new volume's permissions.
+  mndsite:
+    build:
+      context: ./docker/mndsite
+    restart: unless-stopped
+    init: true
+    user: "${TRIALWEFT_UID:-1000}:${TRIALWEFT_GID:-1000}"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    mem_limit: 3g
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=768m,mode=1777
+    volumes:
+      - render:/render
+volumes:
+  render:

@@ -344,3 +344,23 @@ def test_tracking_workspace_api(tmp_path, monkeypatch):
         page = fetch(http, first)[2]
         assert b"&lt;test&gt;" in page and b"reward 5.1" in page and b"Historical, unverified" in page
         assert b"private-value" not in page and b"Historical, unverified" not in fetch(http, other)[2]
+
+
+def test_publishing_access_and_origin(tmp_path):
+    with running(None, 0, workspace=tmp_path / "area", password="viewer-test-password") as http:
+        login = "Basic " + b64encode(b"trialweft:viewer-test-password").decode()
+        body = b'{"site":"research"}'
+        for path in ("/publishing", "/sites/lab/", "/publishing/preview/lab/" + "a" * 32 + "/"):
+            assert fetch(http, path)[0] == 401
+        status, headers, html = fetch(http, "/publishing", auth="trialweft:viewer-test-password")
+        assert status == 200 and b"Build preview" in html and "frame-src 'self'" in headers["Content-Security-Policy"]
+        assert post(http, "/publishing/state", body)[0] == 401
+        assert post(http, "/publishing/publish", body, Authorization=login, Origin="https://other.invalid")[0] == 403
+        assert post(http, "/publishing/save", body, Authorization=login, **{"X-Trialweft": ""})[0] == 403
+        assert post(http, "/publishing/save", b"x" * 400000, Authorization=login)[0] == 413
+        assert post(http, "/publishing/save", b"[]", Authorization=login)[0] == 400
+        status, data = post(http, "/publishing/state", body, Authorization=login)
+        assert status == 200 and json.loads(data)["site"] == "research"
+    with running(Project.init(tmp_path / "project"), 0) as http:
+        assert fetch(http, "/publishing")[0] == 404
+        assert post(http, "/publishing/publish", body)[0] == 501

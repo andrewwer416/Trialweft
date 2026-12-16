@@ -16,3 +16,4 @@ dist/
 *.gguf
 *.safetensors
 mlflow-profiles/
+pages-profiles/

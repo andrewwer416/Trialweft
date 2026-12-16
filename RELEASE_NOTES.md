@@ -1,3 +1,9 @@
+# Trialweft 0.4.0b6
+
+- [Build and publish research sites](docs/publishing.md) from the web workspace. Select projects, group them into programs, choose records and review the generated pages. Publish locally, release a ZIP or submit a reviewed build to enterprise GitLab Pages.
+- Use saved versions to roll back a site. Publishing a report has no effect on research promotion or approval.
+- The [optional Compose override](compose.publishing.yaml) runs MndSite offline in a separate container. GitLab publishing requires an authenticated viewer, a server-side profile and an existing project with a [Pages job](docs/gitlab-pages-ci.yml).
+
 # Trialweft 0.4.0b5
 
 - [Connect different MLflow servers to each project](docs/tracking.md). Test connections, choose experiments, browse runs, import selected runs or manually sync one page. Historical results stay unverified. Disconnecting preserves the evidence.

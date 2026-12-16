@@ -11,3 +11,4 @@ include docs/archive.md docs/tracking.md docs/dvc.md docs/pins.md docs/portfolio
 include docs/graph_mcp.md docs/graph_assistant.md docs/graph_review.md
 include .gitlab-ci.yml
 global-exclude *.pyc
+include compose.publishing.yaml docker/mndsite/Dockerfile docker/mndsite/mndsite_worker.py docs/publishing.md docs/gitlab-pages-ci.yml

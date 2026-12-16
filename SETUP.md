@@ -16,6 +16,8 @@ Visit **http://myserver:15002/** using the server name or IPv4 address that work
 2. Use the **Project** dropdown to switch instantly. Bookmark the selected project's URL to reopen it directly. No restart or configuration change is needed.
 3. Open **Use this project from the CLI** for the project location and a status command. Docker keeps your projects in a persistent volume.
 
+**Publishing a site?** Add `compose.publishing.yaml` to your Compose files once. Open **Publishing** in the toolbar to curate, preview and release a research portfolio. See the [publishing guide](docs/publishing.md) for the renderer and [enterprise GitLab Pages](docs/publishing.md#connect-enterprise-gitlab-pages) setup. The optional renderer image has its own Node and npm build dependencies.
+
 **Using MLflow?** Put one [JSON profile per existing server](docs/tracking.md#make-a-server-available) in `mlflow-profiles/`. Open **Project settings → Test & discover** to choose experiments for the selected project. Changes to profile files take effect without a restart. Everyone who can reach the viewer can use its profiles. The browser needs no extra Python packages.
 
 See [project imports and storage](docs/server.md#display-your-own-project), [optional HTTPS](docs/server.md#optional-https-with-compose) and [port, prebuilt image, build context and private pip configuration](docs/container_build.md).
@@ -58,7 +60,7 @@ python -m pip install .
 umask 077
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install --no-index ./trialweft-0.4.0b5-py3-none-any.whl
+python -m pip install --no-index ./trialweft-0.4.0b6-py3-none-any.whl
 ```
 
 Keep this environment active for the following commands. In a later shell, return to the installation directory and run `source .venv/bin/activate`.
@@ -76,7 +78,7 @@ trialweft --project "$work/retrieval" report "$work/retrieval.html"
 printf 'Open %s in a browser\n' "$work/retrieval.html"
 ```
 
-Expect version `0.4.0b5` and a demo disposition of `retain`. In the HTML report, open **Paired results**. The baseline retrieved both required documents in the first two positions on three of four queries. The candidate did so on two. The decision and the data behind it are in `$work/retrieval/.trialweft/`.
+Expect version `0.4.0b6` and a demo disposition of `retain`. In the HTML report, open **Paired results**. The baseline retrieved both required documents in the first two positions on three of four queries. The candidate did so on two. The decision and the data behind it are in `$work/retrieval/.trialweft/`.
 
 The example creates a fresh workspace outside the source tree. Keep its printed path. Reports and project data can contain sensitive material. Store them privately and [back them up](docs/archive.md).
 

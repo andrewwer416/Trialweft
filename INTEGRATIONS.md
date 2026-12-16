@@ -8,6 +8,10 @@ Configure `mode` as `existing` and supply your organization's HTTPS instance roo
 
 Use the [connection checks](docs/phase2_promotion.md) to verify protected projects and recover historical review evidence. See [offline review indexing](docs/graph_review.md).
 
+## Enterprise GitLab Pages
+
+Use [MndSite publishing](docs/publishing.md) with a dedicated GitLab destination and the [Pages job](docs/gitlab-pages-ci.yml). Site releases are separate from research promotion, signatures and formal approvals.
+
 ## MLflow and XScientist
 
 For the web workspace, use [per-project MLflow connections](docs/tracking.md). The core viewer uses server profiles with its own read-only client. The following instructions cover the separate SDK integrations.

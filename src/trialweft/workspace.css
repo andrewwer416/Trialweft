@@ -28,3 +28,6 @@ dialog [role=alert]{color:#9e341e;overflow-wrap:anywhere}
 button{font-size:14px;padding:10px 6px}
 dialog{padding:20px}
 }
+.publish-link{font-size:14px;padding:8px}
+@media(max-width:1050px){.switcher{flex-wrap:wrap}}
+@media(max-width:680px){.switcher #tracking-open,.switcher .publish-link{grid-column:auto;text-align:center}}

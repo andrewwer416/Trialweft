@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Publishing · Trialweft</title>
+  <style>/*STYLE*/</style>
+</head>
+<body>
+<header><nav><b>Trialweft <span>/ Publishing</span></b><a href="/">← Workspace</a></nav></header>
+<main>
+  <div class="bar top">
+    <h1>Research sites</h1>
+    <div class="bar"><select id="sites" aria-label="Saved sites"></select><button id="new">New site</button></div>
+  </div>
+  <p id="message" role="status" aria-live="polite">Opening workspace…</p>
+  <details id="setup">
+    <summary>Publishing setup</summary>
+    <p>Builds use a separate MndSite worker. Enable it on the server with the publishing Compose override. Keep existing overrides, including HTTPS.</p>
+    <pre>docker compose -f compose.yaml -f compose.publishing.yaml up -d --build</pre>
+    <p>For GitLab Pages, use a password-protected viewer and a private server profile. See <code>docs/publishing.md</code> and <code>docs/gitlab-pages-ci.yml</code> in your installation.</p>
+  </details>
+  <div class="studio">
+    <section id="editor" inert>
+      <div class="section-title"><h2>Site settings</h2><small id="saved"></small></div>
+      <label>Site ID<input id="slug" maxlength="48" required placeholder="research"></label>
+      <small>Lowercase letters, digits and hyphens. Start with a letter.</small>
+      <label>Site title<input id="title" maxlength="100" required></label>
+      <label>Introduction<textarea id="description" maxlength="500" rows="2" placeholder="What does this collection cover?"></textarea></label>
+      <div class="pair">
+        <label>Theme<select id="theme"><option value="light">Light</option><option value="dark">Dark</option><option value="modern">Modern</option><option value="neo">Neo</option></select></label>
+        <label>Destination<select id="destination"></select></label>
+      </div>
+      <div class="destination"><p id="target"></p><button hidden id="check">Check GitLab connection</button><small id="access"></small></div>
+      <div class="section-title"><h2>Content</h2><small id="count"></small></div>
+      <p>Check each project to include its name and summary. Add individual records below. Raw files, private notes and tracking settings stay out.</p>
+      <div id="projects"></div>
+      <div class="bar buttons"><button id="save">Save draft</button><button id="build" class="primary">Build preview</button></div>
+    </section>
+    <div class="right">
+      <section id="proof">
+        <div class="section-title"><h2>Preview</h2><a id="open" target="_blank" rel="noopener" hidden>Full screen ↗</a></div>
+        <div id="empty"><b>Your site will appear here</b><p>Choose a project and build a preview. Nothing goes live until you publish.</p></div>
+        <div id="edition" hidden>
+          <p id="caption"></p>
+          <p id="scope"></p>
+          <iframe title="MndSite preview" id="frame" sandbox="allow-same-origin"></iframe>
+          <small>Static preview. Search and interactive controls work on the published site.</small>
+          <div class="bar buttons"><a id="download">Download ZIP</a><button id="publish" class="primary">Publish this version</button></div>
+        </div>
+      </section>
+      <section>
+        <div class="section-title"><h2>Version history</h2><button id="reload">Refresh</button></div>
+        <p>Preview an earlier build to publish it again. Its destination stays fixed.</p>
+        <div id="history"></div>
+      </section>
+      <section><h2>Publication log</h2><div id="releases"></div></section>
+    </div>
+  </div>
+</main>
+<dialog id="approval" aria-labelledby="question">
+  <h2 id="question">Publish this version?</h2>
+  <p id="review"></p><p id="warning"></p>
+  <small id="digest"></small>
+  <div class="bar buttons"><button id="cancel">Cancel</button><button id="approve" class="primary">Confirm publication</button></div>
+</dialog>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

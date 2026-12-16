@@ -1,0 +1,52 @@
+# GitLab 17.10+ with Pages and a container runner. Install this in .gitlab-ci.yml
+# on a dedicated, protected branch. Match the branch name to the server profile.
+# Keep the generated trialweft-public directory out of the repository.
+trialweft-pages:
+  image: python:3.11-slim
+  stage: deploy
+  resource_group: trialweft-pages
+  dependencies: []
+  variables:
+    GIT_STRATEGY: clone
+    GIT_SUBMODULE_STRATEGY: none
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "trialweft-pages"'
+      changes: [trialweft-pages.zip]
+      exists: [trialweft-pages.zip]
+  script:
+    - |
+      python -I - <<'PY'
+      import re
+      import shutil
+      import stat
+      import zipfile
+      from pathlib import Path
+
+      archive = Path("trialweft-pages.zip")
+      output = Path("trialweft-public")
+      if archive.is_symlink() or not archive.is_file() or archive.stat().st_size > 16 * 1024**2:
+          raise SystemExit("Missing or oversized Pages archive")
+      output.mkdir()  # Always start with a new directory, never a checkout symlink.
+      with zipfile.ZipFile(archive) as bundle:
+          entries = bundle.infolist()
+          if len(entries) > 4096 or sum(entry.file_size for entry in entries) > 48 * 1024**2:
+              raise SystemExit("Oversized Pages content")
+          for entry in entries:
+              name = entry.filename
+              if (name != entry.orig_filename or len(name) > 512
+                      or not re.fullmatch(r"[A-Za-z0-9_./\[\]-]+", name)
+                      or any(part in ("", ".", "..") for part in name.split("/"))
+                      or stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG)
+                      or entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                      or entry.flag_bits & 1):
+                  raise SystemExit("Unsafe Pages archive entry")
+              dest = output / name
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              with bundle.open(entry) as src, dest.open("xb") as dst:
+                  shutil.copyfileobj(src, dst)
+      index = output / "index.html"
+      if not index.is_file() or not index.stat().st_size:
+          raise SystemExit("A nonempty index.html is required")
+      PY
+  pages:
+    publish: trialweft-public

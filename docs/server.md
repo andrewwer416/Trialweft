@@ -44,6 +44,10 @@ Uploads support stored or deflated ZIPs up to 128 MiB, 256 MiB expanded, 8,192 e
 
 To make a folder of projects available, set `TRIALWEFT_IMPORTS=/srv/studies` once in `.env` and apply it with `docker compose up -d`. Use a trusted directory on the Docker host. Each immediate subdirectory containing `.trialweft` is a candidate. For example, `/srv/studies/retrieval/.trialweft` and `/srv/studies/ranking/.trialweft` appear separately. Refresh the page after adding directories. The mount is read-only. Every viewer with access can copy the listed projects.
 
+### Publish selected research
+
+Use [Publishing](publishing.md) in the workspace toolbar. A published workspace site uses the same login and access as the viewer. The editor, saved previews and ZIPs are available to all viewers. Keep confidential sites on a restricted instance.
+
 ### Connect MLflow per project
 
 Follow the [MLflow profile guide](tracking.md) to list existing servers. Choose **Project settings** on a workspace project to test a connection, save experiment selections and import historical runs. Anyone with viewer access can use the configured profiles. Back up `/workspace/.connections/` with the workspace to preserve selections.

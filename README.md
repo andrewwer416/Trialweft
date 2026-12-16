@@ -10,6 +10,7 @@ Trialweft is an MIT-licensed Python package for tracking research decisions. Kee
 | Open a project on a headless server from your browser | [Host at a server name and port](docs/server.md) |
 | Practice reconstructing conflicting results from two machines | [Legacy adaptation walkthrough](docs/legacy_walkthrough.md) |
 | Bring an existing project into Trialweft | [Migration guide](docs/legacy.md) |
+| Publish a research portfolio on Trialweft or enterprise GitLab Pages | [MndSite publishing](docs/publishing.md) |
 | Choose an MLflow server per project and recover historical runs | [MLflow project settings](docs/tracking.md) |
 | Connect existing GitLab, storage or model endpoints | [Integrations](INTEGRATIONS.md) · [Model catalog](docs/model_catalog.md) |
 
@@ -22,6 +23,8 @@ docker compose up -d
 ```
 
 Open **http://myserver:15002/** using your server name or IPv4 address. Choose **+ New project** or **Import project**, then switch with the **Project** dropdown. Each project has a bookmarkable URL. Compose stores your projects in a persistent volume. The default HTTP setup allows anyone who can reach the port to read, create and import projects.
+
+Select **Publishing** to group projects by program, choose individual records and write public summaries. Enable the [optional MndSite renderer](docs/publishing.md) for previews, versioned releases and GitLab Pages delivery.
 
 To connect existing MLflow servers, add [server profiles](docs/tracking.md#make-a-server-available) and choose **Project settings** on a workspace project. Every viewer can use every configured profile.
 
@@ -46,7 +49,7 @@ See [ZIP and server imports](docs/server.md#display-your-own-project), [optional
 
 ## Try a complete study
 
-Clone the repository and install in a fresh environment. If you already have a checkout or unpacked source distribution, start in its root and skip the first two commands. Building from source requires setuptools 80.9.0. For an offline install, use the built wheel with `pip install --no-index /path/to/trialweft-0.4.0b5-py3-none-any.whl` instead of the source install.
+Clone the repository and install in a fresh environment. If you already have a checkout or unpacked source distribution, start in its root and skip the first two commands. Building from source requires setuptools 80.9.0. For an offline install, use the built wheel with `pip install --no-index /path/to/trialweft-0.4.0b6-py3-none-any.whl` instead of the source install.
 
 ```bash
 git clone https://github.com/andrewwer416/Trialweft.git

@@ -178,6 +178,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._authorize():
             return
         viewer = self.server
+        if viewer.web and self.path.startswith("/recovery"):
+            return self._recovery_page()
         if viewer.web and self.path == "/publishing":
             return self._reply(200, viewer.web.publish_page, "text/html", policy=viewer.web.publish_policy)
         if viewer.web and self.path.startswith(("/publishing/", "/sites/")):
@@ -203,6 +205,27 @@ class _Handler(BaseHTTPRequestHandler):
             return self.send_error(404)
         kind = "application/json" if self.path.endswith(".json") else "text/html"
         self._reply(200, data, kind)
+
+    def _recovery_page(self):
+        service = self.server.web.recovery
+        match = re.fullmatch(r"/recovery/([a-f0-9]{32})(/knowledge|/summary)?", self.path)
+        try:
+            if self.path == "/recovery":
+                data, digest = service.page, service.digest
+            elif match and match[2] == "/summary":
+                return self._reply(200, service.summary(match[1]), "text/html", policy=POLICY)
+            elif match and match[2]:
+                root, _ = service._session(match[1])
+                graph = _pages(None, root / "converted/library")["/knowledge.html"]
+                return self._reply(200, graph, "text/html", policy=_script_policy())
+            elif match:
+                data, digest = service.review(match[1])
+            else:
+                return self.send_error(404)
+        except (KeyError, OSError, ValueError, TypeError, RecursionError, AttributeError, IndexError):
+            return self.send_error(404, "Review unavailable or changed")
+        policy = POLICY + f"; script-src 'sha256-{digest}'; connect-src 'self'"
+        return self._reply(200, data, "text/html", policy=policy)
 
     def _site_asset(self):
         try:
@@ -253,7 +276,8 @@ class _Handler(BaseHTTPRequestHandler):
         routes = {"/projects": "name", "/projects/copy": "source", "/projects/upload": "archive"}
         tracking = re.fullmatch(r"/projects/([a-f0-9]{32})/mlflow/(settings|experiments|save|remove|runs|import|sync)", self.path)
         publication = re.fullmatch(r"/publishing/(state|save|build|status|publish|check)", self.path)
-        field = "publication" if publication else "tracking" if tracking else routes.get(self.path)
+        recovery = re.fullmatch(r"/recovery/(state|scan|prepare|save|finish)", self.path)
+        field = "recovery" if recovery else "publication" if publication else "tracking" if tracking else routes.get(self.path)
         if not field:
             return self.send_error(404)
         if (not viewer.web.workspace.writable and not (tracking and tracking[2] == "settings")
@@ -271,7 +295,7 @@ class _Handler(BaseHTTPRequestHandler):
                 or self.headers.get_all("Content-Type") != [kind]):
             return self._reply(400, canonical({"error": "Invalid upload headers."}))
         size = int(sizes[0])
-        limit = MAX_UPLOAD if field == "archive" else 384 * 1024 if publication else 4096
+        limit = MAX_UPLOAD if field == "archive" else 384 * 1024 if publication else 32 * 1024 * 1024 if recovery else 4096
         if size > limit:
             return self._reply(413, canonical({"error": "Upload exceeds the size limit."}))
         if publication:
@@ -281,6 +305,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not viewer.writer.acquire(blocking=False):
             return self._reply(409, canonical({"error": "Another project is being saved. Try again shortly."}))
         try:
+            if recovery:
+                return self._recover(recovery[1], size)
             key = self._write_project(field, size)
         except ValueError as exc:
             return self._reply(400, canonical({"error": str(exc)[:200]}))
@@ -289,6 +315,19 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             viewer.writer.release()
         self._reply(201, canonical({"url": f"/projects/{key}"}))
+
+    def _recover(self, action, size):
+        from .recovery import RecoveryError
+        try:
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValueError
+            data = canonical(self.server.web.recovery.dispatch(action, read_json(raw)))
+        except RecoveryError as exc:
+            return self._reply(400, canonical({"error": str(exc)[:240]}))
+        except (KeyError, OSError, ValueError, TypeError, RecursionError, AttributeError, ArithmeticError, IndexError):
+            return self._reply(400, canonical({"error": "Check source permissions, collection integrity and available workspace storage."}))
+        return self._reply(200, data)
 
     def _publishing(self, action, size):
         from .publishing import PublicationError

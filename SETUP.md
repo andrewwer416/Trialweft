@@ -10,11 +10,13 @@ docker compose up -d
 
 Visit **http://myserver:15002/** using the server name or IPv4 address that works from your computer. Expect the **Evidence retrieval** demo. No certificate, password or Python install is needed on this path. HTTP is unencrypted and anyone who can reach the port can read, create and import projects. Use a trusted network.
 
-**Upgrading?** Run `git pull --ff-only`, `mkdir -p mlflow-profiles` and `docker compose up -d --build` once. Keep your HTTPS override active if you use it.
+**Upgrading?** Run `git pull --ff-only`, `mkdir -p mlflow-profiles recovery-sources` and `docker compose up -d --build` once. Keep your HTTPS override active if you use it.
 
 1. Select **+ New project** to create a notebook or **Import project** to upload a Trialweft ZIP or copy a listed server project.
 2. Use the **Project** dropdown to switch instantly. Bookmark the selected project's URL to reopen it directly. No restart or configuration change is needed.
 3. Open **Use this project from the CLI** for the project location and a status command. Docker keeps your projects in a persistent volume.
+
+**Already have old repositories or results?** Use [Recovery](docs/consolidation.md) for raw folders or previous collections. Put each source in its own subfolder of `recovery-sources/` beside the Compose file, or set `TRIALWEFT_RECOVERY` to an approved parent folder and run `docker compose up -d` once. The viewer needs read and directory access. Only stage material everyone with access to the viewer may read. Open **Recovery → Scan selected folders**, choose the evidence and name the new project. Add more folders later without restarting.
 
 **Publishing a site?** Add `compose.publishing.yaml` to your Compose files once. Open **Publishing** in the toolbar to curate, preview and release a research portfolio. See the [publishing guide](docs/publishing.md) for the renderer and [enterprise GitLab Pages](docs/publishing.md#connect-enterprise-gitlab-pages) setup. The optional renderer image has its own Node and npm build dependencies.
 
@@ -60,7 +62,7 @@ python -m pip install .
 umask 077
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install --no-index ./trialweft-0.4.0b6-py3-none-any.whl
+python -m pip install --no-index ./trialweft-0.4.0b7-py3-none-any.whl
 ```
 
 Keep this environment active for the following commands. In a later shell, return to the installation directory and run `source .venv/bin/activate`.
@@ -78,7 +80,7 @@ trialweft --project "$work/retrieval" report "$work/retrieval.html"
 printf 'Open %s in a browser\n' "$work/retrieval.html"
 ```
 
-Expect version `0.4.0b6` and a demo disposition of `retain`. In the HTML report, open **Paired results**. The baseline retrieved both required documents in the first two positions on three of four queries. The candidate did so on two. The decision and the data behind it are in `$work/retrieval/.trialweft/`.
+Expect version `0.4.0b7` and a demo disposition of `retain`. In the HTML report, open **Paired results**. The baseline retrieved both required documents in the first two positions on three of four queries. The candidate did so on two. The decision and the data behind it are in `$work/retrieval/.trialweft/`.
 
 The example creates a fresh workspace outside the source tree. Keep its printed path. Reports and project data can contain sensitive material. Store them privately and [back them up](docs/archive.md).
 

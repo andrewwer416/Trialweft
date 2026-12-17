@@ -7,11 +7,14 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    environment:
+      TRIALWEFT_RECOVERY: /recovery
     ports:
       - "${TRIALWEFT_BIND:-0.0.0.0}:${TRIALWEFT_PORT:-15002}:${TRIALWEFT_PORT:-15002}"
     volumes:
       - "${TRIALWEFT_PROJECT:-demo}:/project:ro"
       - "${TRIALWEFT_WORKSPACE:-workspace}:/workspace"
+      - "${TRIALWEFT_RECOVERY:-./recovery-sources}:/recovery:ro"
       - "${TRIALWEFT_IMPORTS:-imports}:/imports:ro"
       - "${TRIALWEFT_MLFLOW_PROFILES:-./mlflow-profiles}:/mlflow-profiles:ro"
     command:

@@ -17,3 +17,5 @@ dist/
 *.safetensors
 mlflow-profiles/
 pages-profiles/
+recovery-sources/
+.recovery/

@@ -16,6 +16,12 @@ Use **+ New project** or **Import project** in the toolbar. Switch between noteb
 
 If upgrading a previous checkout, run `git pull --ff-only` and `docker compose up -d --build` once. Keep any HTTPS override active. See [container configuration](container_build.md) for private pip indexes, custom CAs, build contexts and deploying a prebuilt image.
 
+## Recover older experiments
+
+Use [Recovery](consolidation.md) for old checkouts, detached results and folders from `legacy collect`. Compose mounts `./recovery-sources` read-only at `/recovery`. Create this directory on the host before the first start so you can populate it. To choose a different parent, set `TRIALWEFT_RECOVERY` in `.env` and recreate the service. With Python, export that variable before starting `trialweft serve --workspace DIR`. Grant the viewer read access to the files and search access to the directories. Keep the source parent separate from the workspace, imports, credentials and build context.
+
+Anyone with viewer access can inspect source names, choose files for capture, read evidence, edit drafts and create projects. Keep this location private and monitor free space in the workspace. Repeated captures consume disk space even if an earlier review selected the same files. Keep the original collections for verification and restoration.
+
 ## Display your own project
 
 ### Create and switch

@@ -9,6 +9,8 @@ Start with one question and a few files. You can recover a useful subset even wh
 | Assignments | A person's interpretation of the files, rows and supporting material. |
 | Recovered projects | One versioned historical dataset per chosen trajectory. You can query these alongside current research. |
 
+**Many copies of the same project?** [Consolidate folders and collections](consolidation.md) through **Recovery** in the web workspace. The same guide covers `legacy plan`, `legacy combine` and `legacy apply --project-name` for a single project across trajectories.
+
 **New to recovery?** Run the [two-machine walkthrough](legacy_walkthrough.md) first. It uses invented data and walks through a conflicting result, a preserved assignment and a partial import.
 
 | Situation | Start here |

@@ -9,6 +9,7 @@ Trialweft is an MIT-licensed Python package for tracking research decisions. Kee
 | Install on Linux, check prerequisites and run a first study | [Setup](SETUP.md) |
 | Open a project on a headless server from your browser | [Host at a server name and port](docs/server.md) |
 | Practice reconstructing conflicting results from two machines | [Legacy adaptation walkthrough](docs/legacy_walkthrough.md) |
+| Combine several checkouts, pipelines and result folders into one project | [Consolidation guide](docs/consolidation.md) |
 | Bring an existing project into Trialweft | [Migration guide](docs/legacy.md) |
 | Publish a research portfolio on Trialweft or enterprise GitLab Pages | [MndSite publishing](docs/publishing.md) |
 | Choose an MLflow server per project and recover historical runs | [MLflow project settings](docs/tracking.md) |
@@ -49,7 +50,7 @@ See [ZIP and server imports](docs/server.md#display-your-own-project), [optional
 
 ## Try a complete study
 
-Clone the repository and install in a fresh environment. If you already have a checkout or unpacked source distribution, start in its root and skip the first two commands. Building from source requires setuptools 80.9.0. For an offline install, use the built wheel with `pip install --no-index /path/to/trialweft-0.4.0b6-py3-none-any.whl` instead of the source install.
+Clone the repository and install in a fresh environment. If you already have a checkout or unpacked source distribution, start in its root and skip the first two commands. Building from source requires setuptools 80.9.0. For an offline install, use the built wheel with `pip install --no-index /path/to/trialweft-0.4.0b7-py3-none-any.whl` instead of the source install.
 
 ```bash
 git clone https://github.com/andrewwer416/Trialweft.git
@@ -69,6 +70,8 @@ For a live view on this machine, run `trialweft --project trialweft-demo serve` 
 For remote access without Docker, [run the CLI viewer on the server](docs/server.md#run-directly-with-python) or [forward a local port over SSH](docs/server.md#ssh-forwarding).
 
 ## Recover an older project
+
+For several checkouts of the same code, open **Recovery** from the workspace and [group results by dataset and pipeline](docs/consolidation.md). Review each source, save drafts and build one searchable project with separate historical records for each trajectory.
 
 Start with the [two-machine walkthrough](docs/legacy_walkthrough.md). Add a second collection to a partly reviewed project, investigate contradictory scores and keep only the supported assignments. The [full guide](docs/legacy.md) covers multi-host collection, trajectory assignment, review and conversion into searchable historical datasets.
 

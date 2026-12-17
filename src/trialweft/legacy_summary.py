@@ -75,9 +75,10 @@ def _entry(file, row):
     return "".join(parts) + "</div>"
 
 
-def _card(name, files, project):
+def _card(name, files, project, graph):
     count = sum(len(f["observations"]) for f in files)
-    url = "library/knowledge.html#node=" + quote(name + ":project:root", safe="")
+    node = "recovered:dataset:" + project["dataset"] if project["path"] == "project" else name + ":project:root"
+    url = graph + "#node=" + quote(node, safe="")
     measurements = "1 observation" if count == 1 else f"{count:,} observations"
     references = "1 file reference" if len(files) == 1 else f"{len(files):,} file references"
     parts = [f'<article><div class="line"><h3>{_text(name)}</h3><a href="{url}">Open in graph ↗</a></div>',
@@ -100,7 +101,7 @@ def _card(name, files, project):
     return "".join(parts)
 
 
-def render(receipt: dict, groups: dict) -> bytes:
+def render(receipt: dict, groups: dict, *, workspace=False) -> bytes:
     """Render only assigned records. Deferred rows contribute counts and no content."""
     files = [file for group in groups.values() for file in group]
     rows = [r for file in files for r in file["observations"]]
@@ -115,17 +116,21 @@ def render(receipt: dict, groups: dict) -> bytes:
     missing = " · ".join(f'{sum(r[k] in ("", None) for r in rows):,} missing {label}'
                          for k, label in (("run", "run ID"), ("seed", "seed"), ("commit", "commit"),
                                           ("command", "command")))
-    cards = "".join(_card(name, groups[name], receipt["projects"][name]) for name in sorted(groups))
+    arrangement = ("Each trajectory has a separate historical dataset in " + _text(receipt["project_name"]) + "."
+                   if "project_name" in receipt else "Each trajectory has a separate project.")
+    graph = "knowledge" if workspace else "library/knowledge.html"
+    links = ('<a href="/recovery">All reviews</a><a href="/">Workspace</a>' if workspace else
+             '<a href="library/index.html">Research library</a><a href="migration.json">Migration receipt</a>')
+    cards = "".join(_card(name, groups[name], receipt["projects"][name], graph) for name in sorted(groups))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Recovered research · Trialweft</title><style>{_STYLE}</style></head>
 <body><header><div><b>Trialweft</b><span>Private migration summary</span></div></header>
 <main><small>Historical · Unverified</small><h1>Recovered research</h1>
-<p>Each trajectory has a separate project. Reported measurements and branch names remain unverified.
+<p>{arrangement} Reported measurements and branch names remain unverified.
 These records cannot establish how the experiments ran or authorize a promotion.</p>
-<nav><a href="library/knowledge.html">Explore the graph</a><a href="library/index.html">Research library</a>
-<a href="migration.json">Migration receipt</a></nav>
+<nav><a href="{graph}">Explore the graph</a>{links}</nav>
 <div class="stats">{stats}</div>
 <div class="gaps"><b>Provenance gaps in assigned observations</b><br>{missing}<br>
 A present field can still be wrong. Inspect the review flags before relying on a result.</div>

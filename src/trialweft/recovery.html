@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Recovery · Trialweft</title>
+<style>/*STYLE*/
+main{padding-bottom:60px}p{max-width:82ch}h2{margin:10px 0 18px}article{margin:20px 0}
+input,select,button{font:inherit;border:1px solid #b9cfc8;border-radius:7px;padding:9px 11px;max-width:100%;min-width:0;background:white;color:inherit}
+button{cursor:pointer;font-weight:600;color:var(--green)}button:hover{background:#e5f2eb}
+button.primary{background:var(--green);color:white}button.primary:hover{background:#054f49}
+button:disabled{opacity:.55;cursor:default}input[type=checkbox]{width:17px;height:17px;accent-color:var(--green);flex:none}
+.actions,.entry,.pick{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
+.entry{border-top:1px solid var(--rule);padding-top:14px}.entry b,.actions strong{margin-right:auto}
+.pick{flex-wrap:nowrap;gap:12px;margin:0;padding:9px 6px;border-bottom:1px solid var(--rule);cursor:pointer}
+.pick[hidden]{display:none}.pick:hover{background:#f0f6f3}.pick div{flex:1;min-width:0}.pick small{display:block}
+#folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:0 15px}
+#folders,#inventory{max-height:42vh;overflow:auto}#inventory{border-block:1px solid #afc6c1}
+#path,#name{flex:1;min-width:min(100%,230px)}#selection{display:block;margin:16px 0 4px;color:#155a51}
+#message{position:sticky;bottom:8px;padding:12px;background:#ffefdb;color:#733f09;border-radius:9px}
+#message:empty{display:none}#skips{font-size:14px}#previous{margin-top:30px}
+@media(max-width:680px){article{padding:16px}input,select{width:100%}.pick{gap:6px}.entry b{width:100%}}
+</style></head><body>
+<header><nav><b>Trialweft</b><a href="/">← Workspace</a></nav></header><main>
+<div class="heading">Historical recovery</div><h1>Bring related work together</h1>
+<p>Collect evidence from different checkouts and results folders. Review which measurements belong together, then keep each pipeline or research question separate inside one new project.</p>
+<section id="previous" hidden><h2>Your reviews</h2><div id="sessions"></div></section>
+<article><div class="state">Step 1 of 3</div><h2>Choose sources</h2>
+<p id="intro">Start with a few related folders. Scanning reads names, sizes, dates and collection inventories. Choose what to copy in the next step.</p>
+<input type="search" id="folder-query" placeholder="Find a folder" aria-label="Find a folder" hidden>
+<div id="folders"></div>
+<div class="actions" id="scan-actions"><button id="all">Select all folders</button><small id="chosen"></small><button id="scan" class="primary" disabled>Scan selected folders</button></div>
+<details id="help"><summary>How to add folders and existing collections</summary>
+<p>On the Docker host, place one folder per source inside <code>recovery-sources/</code> next to your Compose file. Or mount an approved parent with <code>TRIALWEFT_RECOVERY</code>. Each collection folder should contain only <code>collection.json</code> and <code>objects/</code>. Reload this page to see new folders.</p>
+<p>Only stage private, stable copies you can share with everyone who can reach this workspace. Avoid credentials and live databases. Links and hidden files are skipped. Use <code>legacy collect --code</code> on a trusted checkout first if you need Git history. Browser capture reads selected files without running Git or your scripts.</p></details></article>
+<article id="pick" hidden><div class="state">Step 2 of 3</div><h2>Choose evidence</h2>
+<p>Start with measurement logs, configurations and dataset manifests. Check each collection’s SHA-256 against your receipt. Review will verify the selected collections and save a private copy of selected loose files in the workspace.</p>
+<div class="actions"><input type="search" id="path" aria-label="Search file paths" placeholder="Filter by path or source">
+<select id="kind" aria-label="Evidence type"></select><select id="origin" aria-label="Source folder"></select></div>
+<div class="actions"><button id="select">Select matches</button><button id="clear">Clear matches</button><button id="only">Show selected</button></div>
+<div id="inventory"></div>
+<div class="actions"><button id="back">Previous</button><small id="page"></small><button id="next">Next</button></div>
+<p id="skips"></p><strong id="selection" aria-live="polite"></strong>
+<p>Up to 512 files across 64 sources and 6,000 observations per review. Use smaller batches for larger projects.</p>
+<div id="prior-settings" hidden><label for="prior">Carry choices from a saved review </label>
+<select id="prior"><option value="">Start fresh</option></select>
+<p>Include all folders you still want above. Only unchanged evidence keeps its choices. New, changed and missing paths are flagged for review. Your earlier project stays intact.</p></div>
+<div class="actions"><label for="name">New project name</label><input maxlength="100" id="name" placeholder="e.g. Detector experiments">
+<button id="prepare" class="primary" disabled>Prepare review</button></div></article>
+<div id="message" role="status"></div></main><script>/*SCRIPT*/</script></body></html>

@@ -172,9 +172,10 @@ def _capture(root, rel, objects, *, times=False):
         (objects / "incoming").unlink(missing_ok=True)
 
 
-def collect(catalog, output, *, only=None, code=False, reflog=False):
+def collect(catalog, output, *, only=None, code=False, reflog=False, git=True):
     from .trajectory import history
     code = code or reflog
+    _check(git or not code, "Code and reflog inspection require Git inspection")
     selected = _selected(catalog, only)
     sources = {}
     with _stage(output, [p for p, _ in selected.values()]) as stage:
@@ -182,13 +183,15 @@ def collect(catalog, output, *, only=None, code=False, reflog=False):
         objects.mkdir(mode=0o700)
         for alias, (root, paths) in selected.items():
             _check(root.is_dir(), f"Source {alias} unavailable. Collect on its host or select another alias.")
-            tree = history(root)
+            tree = history(root) if git else {
+                "heads": {}, "commits": [], "dirty": None, "issues": ["Git inspection disabled for web capture"]}
             files = [_capture(root, rel, objects, times=code) for rel in paths]
             sources[alias] = {"history": tree, "files": files}
             if code:
                 from .legacy_code import inventory
                 sources[alias]["code"] = inventory(root, tree, files, reflog=reflog)
-            _check(history(root) == tree, "Git history changed during collection, retry on a stable checkout")
+            if git:
+                _check(history(root) == tree, "Git history changed during collection, retry on a stable checkout")
         identity = _write(stage / "collection.json", {"schema_version": BUNDLE, "sources": sources})
     return {"sha256": identity, "sources": list(sources),
             "captured": sum(bool(f["digest"]) for src in sources.values() for f in src["files"]),
@@ -362,27 +365,66 @@ def _analyse(files, trees, retained):
 
 
 def review(bundles, output, *, expected=None, previews=False, mappings=None, notebooks=False):
+    return _review(bundles, output, expected=expected, previews=previews, mappings=mappings,
+                   notebooks=notebooks, combining=False, labels=None)
+
+
+def combine(bundles, output, *, expected=None, labels=None, previews=False, notebooks=False, mappings=None):
+    """Review multiple captures together, keeping original aliases and receipts for restoration."""
+    if labels is not None:
+        _check(isinstance(labels, (list, tuple)) and len(labels) == len(bundles)
+               and all(isinstance(label, str) and ALIAS.fullmatch(label) for label in labels)
+               and len(set(labels)) == len(labels), "Provide one unique, valid label per collection in input order")
+    return _review(bundles, output, expected=expected, previews=previews, mappings=mappings,
+                   notebooks=notebooks, combining=True, labels=labels)
+
+
+def _review(bundles, output, *, expected, previews, mappings, notebooks, combining, labels):
     from . import legacy_mapping
     recipes = legacy_mapping.load(mappings)
     from .legacy_extract import extract, SUPPORTED
     from .legacy_view import render
     _check(1 <= len(bundles) <= 64 and (expected is None or len(expected) == len(bundles)),
            "Choose 1–64 collections and provide one digest per collection if pinning")
-    trees, files, pins, inventories = {}, [], {}, {}
+    trees, files, pins, inventories, origins = {}, [], {}, {}, {}
     total = 0
     with _stage(output, [_path(b) for b in bundles]) as stage:
+        # Resolve names only after seeing every source. Input order must never decide which
+        # of two snapshots keeps an alias, since file IDs and revisit decisions use it.
+        captures, counts, selected = {}, Counter(), 0
         for i, bundle in enumerate(bundles):
             sources, digest = _bundle(bundle, expected[i] if expected else None)
-            for alias, source in sources.items():
-                _check(alias not in trees and len(trees) < 64, "Choose unique aliases across at most 64 sources")
+            _check(digest not in captures,
+                   f"Duplicate collection {digest}. Include each capture only once, even under a different alias.")
+            counts.update(sources.keys())
+            _check(counts.total() <= 64, "Review at most 64 sources at once. Split collections into smaller groups.")
+            selected += sum(len(source["files"]) for source in sources.values())
+            _check(selected <= MAX_FILES, "Review at most 512 selected files at once")
+            captures[digest] = (bundle, sources, labels[i] if labels else None)
+        for digest, (bundle, sources, label) in captures.items():
+            for original, source in sources.items():
+                alias = original
+                if label:
+                    alias = label if len(sources) == 1 else f"{label}-{original}"
+                elif combining and counts[original] > 1:
+                    # Long aliases may distinguish pipelines only in their final characters.
+                    stem = original if len(original) <= 51 else f"{original[:38]}-{sha(original.encode())[:12]}"
+                    alias = f"{stem}-{digest[:12]}"
+                if combining:
+                    _check(ALIAS.fullmatch(alias) and alias not in trees,
+                           "Review aliases must be unique and at most 64 characters. Choose shorter, distinct labels.")
+                    origins[alias] = {"source": original, "collection": digest}
+                else:
+                    _check(alias not in trees, "Choose unique aliases or use legacy combine to distinguish captures")
                 trees[alias], pins[alias] = source["history"], digest
                 if "code" in source:
                     inventories[alias] = source["code"]
                 for f in source["files"]:
                     fid = sha(canonical([alias, f["path"], f["digest"]]))
                     item = {**f, "id": fid, "source": alias, "observations": []}
+                    if alias != original:
+                        item["collection_source"] = original
                     files.append(item)
-                    _check(len(files) <= MAX_FILES, "Review at most 512 selected files at once")
                     suffix = Path(f["path"]).suffix.lower()
                     if not f["digest"]:
                         continue
@@ -435,6 +477,8 @@ def review(bundles, output, *, expected=None, previews=False, mappings=None, not
                    "observation_issues": dict(Counter(issue for f in files for r in f["observations"]
                                                       for issue in r["issues"]))}
         report = {"schema_version": REVIEW, "collections": pins, "history": trees, "files": files, "summary": summary}
+        if combining:
+            report["origins"] = origins
         if inventories:
             from .reconstruction import link
             link(report, inventories)
@@ -443,7 +487,11 @@ def review(bundles, output, *, expected=None, previews=False, mappings=None, not
         _write_new(stage / "mapping-template.json", (json.dumps(legacy_mapping.template(files), indent=2) + "\n").encode())
         _write_new(stage / "assignments.json", (json.dumps(template, indent=2) + "\n").encode())
         _write_new(stage / "review.html", render(report, template))
-    return {"sha256": identity, **summary}
+    receipt = {"sha256": identity, **summary}
+    if combining:
+        receipt.update(origins=origins, next="Open review.html to compare captures and assign trajectories. "
+                       "Keep the original collections and use their original source names for restore.")
+    return receipt
 
 
 def _template(report, identity):
@@ -497,6 +545,8 @@ def _allocate(report, choices, identity, *, allow_empty=False):
                 reference = None if evidence is None else {
                     **{k: evidence[k] for k in ("source", "path", "digest", "id")},
                     "collection": report["collections"][evidence["source"]]}
+                if evidence and "collection_source" in evidence:
+                    reference["collection_source"] = evidence["collection_source"]
                 row = {**row, "annotation": {"note": note_item["note"], "reference": reference}}
             if name in ("", "-"):
                 deferred.append({"file": file["id"], "observation": row["id"]})
@@ -518,7 +568,7 @@ def _allocate(report, choices, identity, *, allow_empty=False):
     return groups, deferred
 
 
-def apply(directory, assignments, output, *, expected):
+def apply(directory, assignments, output, *, expected, project_name=None):
     from .legacy_summary import render
     from .project import Project
     from .library import refresh
@@ -529,9 +579,10 @@ def apply(directory, assignments, output, *, expected):
     groups, deferred = _allocate(report, choices, identity)
     results, catalog = {}, {"schema_version": "trialweft.catalog.v1", "projects": {}}
     with _stage(output, [_path(directory)]) as stage:
+        shared = Project.init(stage / "project", name=project_name) if project_name is not None else None
         for name, files in sorted(groups.items()):
-            relative = "trajectories/" + name
-            project = Project.init(stage / relative, name=name)
+            relative = "project" if shared else "trajectories/" + name
+            project = shared or Project.init(stage / relative, name=name)
             aliases = {f["source"] for f in files}
             history = {a: report["history"][a]["issues"] for a in aliases}
             data = {"schema_version": RECORD, "trajectory": name, "review_sha256": identity,
@@ -539,19 +590,30 @@ def apply(directory, assignments, output, *, expected):
             with TemporaryDirectory(dir=stage) as tmp:
                 path = Path(tmp) / "history.json"
                 _write(path, data)
+                count = sum(len(f["observations"]) for f in files)
+                metadata = {"legacy_schema": RECORD, "review_sha256": identity}
+                if shared:
+                    metadata.update(trajectory=name, observations=count)
                 captured = project.datasets.save("legacy-history", path,
-                    message="Historical observations and references. Execution, inputs and comparability are unverified.",
-                    metadata={"legacy_schema": RECORD, "review_sha256": identity})
+                    message=(f"Trajectory {name}. " if shared else "") +
+                            "Historical observations and references. Execution, inputs and comparability are unverified.",
+                    metadata=metadata)
             project.datasets.verify(captured["id"])
-            pin = _scan(project)[0]["sha256"]
-            results[name] = {"path": relative, "dataset": captured["id"], "project_sha256": pin,
-                             "observations": sum(len(f["observations"]) for f in files)}
-            catalog["projects"][name] = {"path": relative}
+            results[name] = {"path": relative, "dataset": captured["id"], "observations": count}
+            catalog["projects"]["recovered" if shared else name] = {"path": relative}
+            if not shared:
+                results[name]["project_sha256"] = _scan(project)[0]["sha256"]
+        if shared:
+            pin = _scan(shared)[0]["sha256"]
+            for entry in results.values():
+                entry["project_sha256"] = pin
         _write(stage / "catalog.json", catalog)
         graph = refresh(stage / "catalog.json", stage / "library")
         receipt = {"schema_version": "trialweft.migration.v1", "review_sha256": identity,
                    "assignments_sha256": selection, "projects": results, "graph_sha256": graph["graph_sha256"],
                    "deferred": deferred, "authority": "historical_unverified"}
+        if shared:
+            receipt["project_name"] = shared.name
         _write(stage / "migration.json", receipt)
         _write_new(stage / "index.html", render(receipt, groups))
     return {**receipt, "deferred": len(deferred), "index": str(Path(output).resolve() / "index.html")}
@@ -562,6 +624,8 @@ def register(commands):
     actions = root.add_subparsers(dest="action", required=True)
     from . import legacy_survey
     from . import legacy_reconcile
+    from . import legacy_intake
+    legacy_intake.register(actions)
     legacy_reconcile.register(actions)
     legacy_survey.register(actions)
     recover = actions.add_parser("recover-code", help="Recover exact historical script bytes from a local Git repository")
@@ -577,10 +641,11 @@ def register(commands):
         ("collect", "Capture the explicitly selected files on this host"),
         ("verify", "Check a collection against its original receipt"),
         ("restore", "Recover one selected file to a new path"),
-        ("review", "Combine collections and prepare an interactive review"),
+        ("review", "Prepare an interactive review from collections with unique source names"),
+        ("combine", "Review several captures together, distinguishing repeated source names"),
         ("advise", "Generate questions for a pinned review"),
         ("revisit", "Draft assignments against an updated inventory"),
-        ("apply", "Create new independent projects from reviewed assignments")]:
+        ("apply", "Create a project per trajectory or one named project from reviewed assignments")]:
         cmd = actions.add_parser(name, help=help_text)
         if name == "discover":
             cmd.add_argument("root", type=Path)
@@ -603,15 +668,23 @@ def register(commands):
             cmd.add_argument("review", type=Path)
         if name == "apply":
             cmd.add_argument("assignments", type=Path)
+            cmd.add_argument("--project-name", help="Keep all trajectories in one new project under OUTPUT/project")
         if name == "advise":
             cmd.add_argument("--only", action="append", required=True)
             cmd.add_argument("--model", action="store_true")
         if name != "verify":
             cmd.add_argument("output", type=Path)
-        if name == "review":
-            cmd.add_argument("bundles", nargs="+", type=Path)
+        if name == "combine":
+            cmd.description = ("Check captured collections and write one review to a new output directory. "
+                               "Repeated source names get a suffix from the collection digest. "
+                               "No files are moved and no trajectories are assigned.")
+            cmd.add_argument("--label", action="append", dest="labels", metavar="LABEL",
+                             help="Give one label per collection in input order. Multi-source aliases become LABEL-SOURCE.")
+        if name in ("review", "combine"):
+            cmd.add_argument("bundles", nargs="+", type=Path, metavar="BUNDLE",
+                             help="Captured directory containing collection.json and objects/")
             cmd.add_argument("--notebooks", action="store_true", help="Inspect plain-text outputs of selected Jupyter notebooks")
-            cmd.add_argument("--mappings", type=Path, help="Explicitly interpret previously unrecognized files")
+            cmd.add_argument("--mappings", type=Path, help="Interpret files using a mapping template with the same review aliases")
             cmd.add_argument("--previews", action="store_true", help="Include short private note previews in the review")
             cmd.add_argument("--expected", action="append", help="Collection digest, repeated in input order")
         elif name in ("apply", "advise", "verify", "restore", "revisit"):
@@ -620,6 +693,9 @@ def register(commands):
 
 def execute(args):
     match args.action:
+        case "plan":
+            from . import legacy_intake
+            return legacy_intake.execute(args)
         case "reconcile" | "find":
             from .legacy_reconcile import execute as lookup
             return lookup(args)
@@ -642,6 +718,9 @@ def execute(args):
         case "review":
             return review(args.bundles, args.output, expected=args.expected, previews=args.previews, mappings=args.mappings,
                           notebooks=args.notebooks)
+        case "combine":
+            return combine(args.bundles, args.output, expected=args.expected, labels=args.labels, previews=args.previews,
+                           mappings=args.mappings, notebooks=args.notebooks)
         case "advise":
             from .legacy_advice import advise
             return advise(args.review, args.output, expected=args.expected, sources=args.only, model=args.model)
@@ -650,4 +729,4 @@ def execute(args):
             return revisit(args.previous, args.assignments, args.review, args.output,
                            prior=args.prior, expected=args.expected)
         case "apply":
-            return apply(args.review, args.assignments, args.output, expected=args.expected)
+            return apply(args.review, args.assignments, args.output, expected=args.expected, project_name=args.project_name)

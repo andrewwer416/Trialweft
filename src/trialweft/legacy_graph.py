@@ -29,7 +29,7 @@ def extend(project, dataset, version, ref, add, edge):
         edge(file_id, "recorded_from", ref)
         for row in f["observations"]:
             title = f'{row["metric"]} = {row["value"]} · {row["run"] or "unknown run"}'
-            description = [f'{k} {row[k]}' for k in ("step", "seed", "commit", "branch", "reported_time", "script_sha256") if row.get(k) not in ("", None)]
+            description = ["Trajectory " + data["trajectory"]] + [f'{k} {row[k]}' for k in ("step", "seed", "commit", "branch", "reported_time", "script_sha256") if row.get(k) not in ("", None)]
             if "notebook" in row:
                 nb = row["notebook"]
                 description.append("Stored notebook output. Execution count " + str(nb["execution_count"] or "unknown")

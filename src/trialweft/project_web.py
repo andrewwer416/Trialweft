@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 
 from .project import Project
+from .recovery import Recovery
 from .project_tracking import ProjectTracking
 from .publishing import Publications
 from .report import page, render
@@ -33,6 +34,7 @@ class ProjectWeb:
         self.workspace = Workspace(Path(root), allow_read_only=True)
         self._warnings = set()
         self.root = self.workspace.root
+        self.recovery = Recovery(self.workspace, os.environ.get("TRIALWEFT_RECOVERY"))
         self.tracking = ProjectTracking(self.root, mlflow_profiles)
         self.publications = Publications(self.workspace, os.environ.get("TRIALWEFT_RENDER_QUEUE"),
                                          os.environ.get("TRIALWEFT_PAGES_PROFILES"), authenticated=authenticated)
@@ -102,6 +104,10 @@ class ProjectWeb:
                 With Python, look for <code>{selected}</code> under your workspace directory.</p>
                 <pre>docker compose exec trialweft trialweft --project /workspace/{selected} status</pre>
                 </details>"""
+            if (self.recovery.store / selected / "converted/migration.json").is_file():
+                options["note"] += f"""<p>Original recovery · <a href="/recovery/{selected}/summary">Trajectory summary</a>
+                    · <a href="/recovery/{selected}/knowledge">Explore graph</a>
+                    · <a href="/recovery/{selected}">Review choices</a></p>"""
         return render(project, **options)
 
     def controls(self, selected):
@@ -133,6 +139,7 @@ class ProjectWeb:
         notices = "".join(f'<p class="mount-warning" role="status">{escape(msg)}</p>' for msg in warnings)
         return f"""<div class="projectbar"><div class="switcher">
           <label for="project">Project</label><select id="project">{''.join(choices)}</select>
+          <a href="/recovery" class="publish-link">Recovery</a>
           <a href="/publishing" class="publish-link">Publishing</a>
           <button type="button" id="tracking-open">Project settings</button>
           <button type="button" data-dialog="load"{disabled}>Import project</button>

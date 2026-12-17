@@ -45,13 +45,37 @@ def _display(report):
     return {**report, "files": files}
 
 
-def render(report, template):
+def _script(managed):
+    resources = files("trialweft")
+    script = resources.joinpath("legacy_view.js").read_text(encoding="utf-8")
+    if managed:
+        script += "\n" + resources.joinpath("recovery_review.js").read_text(encoding="utf-8")
+    return script
+
+
+def script_hash(managed):
+    return b64encode(sha256(_script(managed).encode()).digest()).decode()
+
+
+def render(report, template, *, managed=None):
     from .legacy_advice import _questions
     from .legacy_mapping import template as mapping_template
     prompts = _questions(report, report["collections"], include_files=True)
     resources = files("trialweft")
     page = resources.joinpath("legacy_view.html").read_text(encoding="utf-8")
-    script = resources.joinpath("legacy_view.js").read_text(encoding="utf-8")
-    digest = b64encode(sha256(script.encode()).digest()).decode()
-    data = canonical([_display(report), template, prompts, mapping_template(report["files"])]).decode().replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    script = _script(bool(managed))
+    digest = script_hash(bool(managed))
+    payload = [_display(report), template, prompts, mapping_template(report["files"])]
+    if managed:
+        payload.append(managed)
+        page = (page.replace("script-src ", "connect-src 'self'; script-src ")
+                .replace("Historical review · Offline", "Historical review · Workspace")
+                .replace("The apply command creates a separate notebook per trajectory by default. Use --project-name to keep them in one notebook.", "Each trajectory gets its own historical dataset in one new project.")
+                .replace("Download your choices before closing this page.", "Save your draft before leaving.")
+                .replace("Download your choices before leaving.", "Save a draft or download your choices before leaving.")
+                .replace('<div id="stats">', """<section id="recovery-actions">
+<div class="row"><a href="/recovery">← Recovery</a><strong id="review-name"></strong>
+<button id="draft" class="quiet">Save draft</button><button id="finish">Create project</button></div>
+<p role="status" id="saved"></p></section><div id="stats">"""))
+    data = canonical(payload).decode().replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     return page.replace("@@HASH@@", digest).replace("@@CODE@@", script).replace("@@PAYLOAD@@", data).encode()

@@ -1,3 +1,10 @@
+# Trialweft 0.4.0b7
+
+- [Combine old project folders and collections](docs/consolidation.md) in **Recovery**. Scan selected sources, compare folders, group results by dataset and pipeline, save drafts and carry supported choices into a later review.
+- Create one project with separate historical datasets per trajectory, a summary and a searchable graph. Existing notebooks and Git checkouts stay unchanged.
+- Use `legacy plan` for multiple folders, `legacy combine` for collections with repeated aliases, and `legacy apply --project-name` for a single project. The default CLI conversion still creates independent projects.
+- [Rebuild once](SETUP.md#docker-compose-quick-start) to mount `./recovery-sources` or `TRIALWEFT_RECOVERY` read-only. Only stage inputs that every viewer may inspect and copy.
+
 # Trialweft 0.4.0b6
 
 - [Build and publish research sites](docs/publishing.md) from the web workspace. Select projects, group them into programs, choose records and review the generated pages. Publish locally, release a ZIP or submit a reviewed build to enterprise GitLab Pages.

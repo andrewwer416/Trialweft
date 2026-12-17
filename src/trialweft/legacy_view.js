@@ -1,7 +1,7 @@
 "use strict";
 (() => {
  const $=id=>document.getElementById(id);
- const [report,template,questions,mappingTemplate]=JSON.parse($("data").textContent);
+ const [report,template,questions,mappingTemplate,workspace]=JSON.parse($("data").textContent);
  let choices=JSON.parse(JSON.stringify(template));
  const files=report.files;
  const el=(tag,parent,text="",cls="")=>{
@@ -86,8 +86,11 @@
    }
  }
  for(const [alias,h] of Object.entries(report.history)){
-   $("source").add(new Option(alias,alias));
-   const d=details($("history"),alias+" · "+h.commits.length+" commits");
+   const digest=report.collections[alias],folderName=workspace?.folders?.[digest];
+   const title=folderName?folderName+" · "+alias:alias;
+   $("source").add(new Option(title,alias));
+   const d=details($("history"),title+" · "+h.commits.length+" commits");
+   el("p",d,"Original source · "+(report.origins?.[alias]?.source??alias)+" · Collection "+digest,"code");
    issue(d,h.issues);
    drawHistory(d,h);
    for(const [branch,commit] of Object.entries(h.heads))el("p",d,branch+" · "+commit,"code");
@@ -245,6 +248,145 @@
      }
    };
  }
+ // Group on literal evidence only. Reject shell syntax, incomplete quotes,
+ // expansions and repeated flags instead of guessing the resulting arguments.
+ function commandLabels(command){
+   const options=new Map(),tokens=/(?:^| +)((?:[^ "'\\$`;|&<>#*?]|"[^"\\$`]*"|'[^']*')+)(?= |$)/gy;
+   const text=command.trim(),words=[];
+   while(tokens.lastIndex<text.length){
+     const part=tokens.exec(text);
+     if(!part)return {};
+     words.push(part[1].replace(/"([^"]*)"|'([^']*)'/g,(_,a,b)=>a??b));
+   }
+   for(let i=0;i<words.length;i++){
+     if(words[i]==="--")break;
+     const flag=/^--(dataset|data|config|pipeline)(?:=(.*))?$/.exec(words[i]);
+     if(!flag)continue;
+     const name=flag[1]==="data"?"dataset":flag[1];
+     const value=flag[2]??words[i+1];
+     if(options.has(name)||!value?.trim()||value.startsWith("-"))return {};
+     options.set(name,value);
+     if(flag[2]===undefined)i++;
+   }
+   const pipeline=["pipeline","config"].filter(k=>options.has(k)).map(k=>"--"+k+" "+options.get(k));
+   return {dataset:options.get("dataset"),pipeline:pipeline.join(" · ")};
+ }
+ const facets=["dataset","pipeline","branch"];
+ const labels=new Map(readings.map(r=>[r,{...commandLabels(r.command),branch:r.branch}]));
+ for(const key of facets){
+   const counts=new Map();
+   for(const label of labels.values()){
+     const name=label[key]||"";
+     counts.set(name,(counts.get(name)||0)+1);
+   }
+   for(const name of [...counts.keys()].sort()){
+     $(key).add(new Option((name||"Unknown")+" ("+counts.get(name)+")",name||" "));
+   }
+   $(key).onchange=refresh;
+ }
+ const folder=f=>f.source+" / "+(f.path.slice(0,f.path.lastIndexOf("/")+1)||".");
+ for(const name of new Set(files.map(folder)))$("folder").add(new Option(name,name));
+ $("folder").onchange=refresh;
+ const versions=new Map();
+ for(const f of files){
+   if(!f.digest)continue;
+   if(!versions.has(f.path))versions.set(f.path,new Set());
+   versions.get(f.path).add(f.digest);
+ }
+ const shared=f=>f.digest&&copies.get(f.digest).length>1;
+ const different=f=>f.digest&&versions.get(f.path).size>1;
+ const heldBack=(file,row)=>!file.digest||shared(file)||
+   row.issues.some(t=>t.startsWith("conflicting")||t.includes("possible duplicate"));
+ $("triage").onchange=refresh;
+ const visible=new Map();
+ let pending=[],undo=[],trajectories=new Set();
+ function preview(){
+   const groups=new Map();
+   let rows=0,kept=0,held=0;
+   pending=[];
+   for(const [i,hits] of visible){
+     const f=files[i],a=choices.files[i],name=folder(f);
+     if(!groups.has(name))groups.set(name,{files:0,shared:0,different:0,rows:0,fill:0,
+       datasets:new Set(),pipelines:new Set()});
+     const group=groups.get(name);
+     group.files++;
+     if(shared(f))group.shared++;
+     if(different(f))group.different++;
+     group.rows+=hits.length;rows+=hits.length;
+     const ids=[];
+     for(const row of hits){
+       const label=labels.get(row);
+       if(label.dataset)group.datasets.add(label.dataset);
+       if(label.pipeline)group.pipelines.add(label.pipeline);
+       if(a.trajectory||Object.hasOwn(a.overrides,row.id))kept++;
+       else if(heldBack(f,row))held++;
+       else ids.push(row.id);
+     }
+     group.fill+=ids.length;
+     if(ids.length===f.observations.length&&ids.length)pending.push([a,"trajectory",ids.length]);
+     else for(const id of ids)pending.push([a.overrides,id,1]);
+   }
+   $("folders").replaceChildren();
+   for(const [name,group] of groups){
+     const tr=el("tr",$("folders"));
+     const cell=el("th",tr);cell.scope="row";
+     const focus=el("button",cell,name);
+     const folderName=workspace?.folders?.[report.collections[name.split(" / ")[0]]];
+     if(folderName)el("div",cell,"Collection · "+folderName,"code");
+     focus.setAttribute("aria-pressed",String($("folder").value===name));
+     focus.onclick=()=>{
+       $("folder").value=$("folder").value===name?"":name;
+       refresh();$("folder").focus({preventScroll:true});
+     };
+     const describe=(values,label)=>values.size===1?[...values][0]:values.size+" "+label;
+     if(group.datasets.size||group.pipelines.size)el("div",cell,[
+       group.datasets.size?describe(group.datasets,"datasets"):"",
+       group.pipelines.size?describe(group.pipelines,"pipelines"):""
+     ].filter(Boolean).join(" · "),"code");
+     for(const n of [group.files,group.shared,group.different,group.rows,group.fill])el("td",tr,n);
+   }
+   $("preview").textContent=rows+" matching rows · "+(rows-kept-held)+" to fill · "+kept+" prior choices · "+held+" need individual review";
+   $("undo").disabled=!undo.length;
+   checkTarget();
+ }
+ function checkTarget(){
+   const name=$("target").value;
+   const unavailable=name!=="-"&&name&&!trajectories.has(name)&&(trajectories.size>=64||
+     [...trajectories].some(t=>t.toLowerCase()===name.toLowerCase()));
+   const error=unavailable?"Use an existing spelling or up to 64 distinct trajectories.":
+     valid(name)?"":"Start with a letter or digit. Only letters, digits, dots, underscores and dashes are allowed.";
+   $("target").setCustomValidity(error);
+   $("fill").disabled=!name||!!error||!pending.length;
+   $("fill").textContent=name==="-"?"Defer unassigned":"Fill unassigned";
+   $("batcherror").textContent=error;
+ }
+ $("target").oninput=checkTarget;
+ $("fill").onclick=()=>{
+   const name=$("target").value;
+   if($("fill").disabled)return;
+   let count=0;
+   undo=pending.map(([obj,key,n])=>{
+     const previous=obj[key];
+     obj[key]=name;count+=n;
+     return {obj,key,name,previous};
+   });
+   refresh();
+   $("batchstatus").textContent=count+(name==="-"?" rows deferred.":" rows assigned to "+name+".")+" Save your decisions to keep this change.";
+   $("target").value="";checkTarget();
+ };
+ $("undo").onclick=()=>{
+   for(const {obj,key,name,previous} of undo){
+     if(obj[key]!==name)continue; // Keep subsequent edits and all notes.
+     if(previous===undefined)delete obj[key];else obj[key]=previous;
+   }
+   undo=[];refresh();
+   $("batchstatus").textContent="Last fill undone. Other edits are preserved.";
+ };
+ function resetFilters(){
+   for(const key of [...facets,"folder","question","source","search","filter","triage"])$(key).value="";
+   $("unique").checked=false;
+ }
+ $("reset").onclick=()=>{resetFilters();refresh();};
  function progress(){
    let count=0,refs=0; const names=new Set();
    files.forEach((f,i)=>{
@@ -256,6 +398,9 @@
      }
    });
    $("progress").textContent=count+" / "+total+" rows assigned · "+refs+" file references · "+names.size+" trajectories";
+   trajectories=names;
+   $("known").replaceChildren(...[...names].map(name=>new Option(name,name)));
+   preview();
  }
  function field(parent,label,placeholder,value,update,note=false){
    const input=el("input",el("label",parent,label));
@@ -342,11 +487,7 @@
    if(!Array.isArray(items)||items.length>limit)throw Error();
    return items;
  }
- $("changes").onchange=async()=>{
-   try{
-     const file=$("changes").files[0];
-     if(!file||file.size>16777216)throw Error();
-     const result=JSON.parse(await file.text());
+ function loadChanges(result){
      if(result.review_sha256!==template.review_sha256)throw Error();
      const pending=new Map(),times=new Set(list(result.mtime_changes).map(fileEntry));
      for(const change of list(result.changes)){
@@ -369,30 +510,41 @@
      }
      $("changenotice").textContent=changed.size+" need review · "+times.size+" file time changes · "+absent.length+
        " removed paths. Use the filters below to switch views.";
-     $("question").value="";$("unique").checked=false;$("source").value="";$("search").value="";
+     resetFilters();
      $("filter").value=changed.size?"changed":"";
      refresh();
+ }
+ $("changes").onchange=async()=>{
+   try{
+     const file=$("changes").files[0];
+     if(!file||file.size>16777216)throw Error();
+     loadChanges(JSON.parse(await file.text()));
    }catch{
      $("changenotice").textContent="Could not load this report. Use changes.json from a revisit of this exact review. The current view is unchanged.";
    }
  };
  const searchable=values=>values.filter(v=>v!=null).join(" ").toLowerCase();
  const searchIndex=files.map(f=>({
-   file:searchable([f.path,f.source,f.digest,f.preview,...f.issues]),
+   file:searchable([f.path,f.source,f.digest,f.observations.length?null:f.preview,...f.issues]),
    rows:f.observations.map(r=>searchable([r.run,r.metric,r.value,r.branch,r.command,r.locator,r.commit,r.reported_time,r.script_sha256,r.notebook?.saved_source_sha256,
      "step "+r.step,"seed "+r.seed,...r.issues,...Object.keys(r.reconstruction?.candidates||{})]))
  }));
  function refresh(){
    const container=$("records");container.replaceChildren();
+   visible.clear();
+   const selected=facets.filter(key=>$(key).value).map(key=>[key,$(key).value]);
+   const directory=$("folder").value,triage=$("triage").value;
    const q=$("search").value.toLowerCase().trim(),source=$("source").value,filter=$("filter").value;
    const displayed=new Set();
    const prompt=questions.find(v=>v.id===$("question").value);
    $("next").textContent=prompt?prompt.question+" "+prompt.next_step:"Choose a question to see the affected files and a suggested next step.";
    files.forEach((f,i)=>{
-     const hits=searchIndex[i].file.includes(q)?f.observations:
-       f.observations.filter((_,j)=>searchIndex[i].rows[j].includes(q));
+     const whole=searchIndex[i].file.includes(q);
+     const hits=f.observations.filter((row,j)=>(whole||searchIndex[i].rows[j].includes(q))&&
+       (!triage||heldBack(f,row)===(triage==="held"))&&
+       selected.every(([key,value])=>(labels.get(row)[key]||" ")===value));
      if((prompt && !prompt.files.includes(f.id))||(source && f.source!==source)||
-       (!hits.length&&!searchIndex[i].file.includes(q))||
+       (directory&&folder(f)!==directory)||(!hits.length&&(!whole||selected.length||triage))||
        (filter==="changed"&&!changed.has(fileName(f)))||
        (filter==="retimed"&&!retimed.has(fileName(f)))||
        (filter==="code"&&!f.observations.some(r=>r.reconstruction?.total>1))||
@@ -402,6 +554,7 @@
        (filter==="conflict"&&!conflict(f))||(filter==="gaps"&&!gap(f))||(filter==="missing"&&f.digest))return;
      if($("unique").checked&&f.digest&&displayed.has(f.digest))return;
      displayed.add(f.digest);
+     visible.set(i,hits);
      const a=choices.files[i],article=el("article",container),header=el("div",article,"","row");
      el("span",header,f.source,"source");
      el("span",header,f.digest?f.observations.length+(f.observations.length===1?" observation · ":" observations · ")+f.size+" bytes":"Unavailable","count");
@@ -420,7 +573,14 @@
        const t=new Date(Number(f.mtime_ns)/1e6);
        if(Number.isFinite(t.getTime()))el("div",article,"File modified "+t.toISOString()+" · copying can change this time","code");
      }
-     if(f.digest&&copies.get(f.digest).length>1){
+     if(different(f)){
+       const group=details(article,versions.get(f.path).size+" versions at this path across sources");
+       group.ontoggle=()=>{
+         if(group.open&&group.childElementCount===1)for(const other of files)
+           if(other.path===f.path&&other.digest)el("p",group,other.source+" · "+other.digest,"code");
+       };
+     }
+     if(shared(f)){
        const group=details(article,copies.get(f.digest).length+" files share these bytes");
        group.ontoggle=()=>{
          if(group.open&&group.childElementCount===1)for(const match of copies.get(f.digest))el("p",group,match.source+" / "+match.path,"code");
@@ -449,39 +609,57 @@
    $("result").textContent=container.childElementCount+" of "+files.length+" files";
    progress();
  }
+ const record=value=>!!value&&typeof value==="object"&&!Array.isArray(value);
  function validate(data){
    if(data.schema_version!==template.schema_version||data.review_sha256!==template.review_sha256||
-      !Array.isArray(data.files)||data.files.length!==files.length)throw Error();
+      Object.keys(data).length!==3||!Array.isArray(data.files)||data.files.length!==files.length)throw Error();
+   const names=new Set();
    files.forEach((f,i)=>{
      const a=data.files[i],ids=new Set(f.observations.map(r=>r.id));
+     if(Object.keys(a).some(key=>!Object.hasOwn(template.files[i],key)&&!["assessments","annotations"].includes(key))||
+        ["assessments","annotations"].some(key=>Object.hasOwn(a,key)&&!record(a[key])))throw Error();
      if(a.assessments){
        for(const [id,items] of Object.entries(a.assessments)){
          const info=f.observations.find(r=>r.id===id)?.reconstruction;
-         if(!info)throw Error();
+         if(!info||!record(items))throw Error();
          for(const [digest,v] of Object.entries(items)){
-           if(!Object.hasOwn(info.candidates,digest)||!["possible","unlikely","undetermined"].includes(v.position)||
+           if(!Object.hasOwn(info.candidates,digest)||Object.keys(v).length!==3||!["possible","unlikely","undetermined"].includes(v.position)||
              typeof v.note!=="string"||!v.note.trim()||v.note.length>1000||!Number.isInteger(v.origin)||
              v.origin<0||v.origin>=variants[digest].length)throw Error();
          }
        }
      }
-     if(a.annotations && Object.entries(a.annotations).some(([id,v])=>!ids.has(id)||
+     if(a.annotations && Object.entries(a.annotations).some(([id,v])=>!ids.has(id)||Object.keys(v).length!==2||
         typeof v.note!=="string"||!v.note.trim()||v.note.length>1000||
         (v.support!==""&&!files.some(file=>file.digest && file.id===v.support))))throw Error();
      if(a.id!==f.id||a.path!==f.path||a.source!==f.source||!valid(a.trajectory)||
-        typeof a.note!=="string"||a.note.length>1000||!a.overrides||typeof a.overrides!=="object"||
-        Array.isArray(a.overrides)||Object.entries(a.overrides).some(([key,v])=>!ids.has(key)||!valid(v)))throw Error();
+        typeof a.note!=="string"||a.note.length>1000||(!f.digest&&assignable(a.trajectory))||!record(a.overrides)||
+        Object.entries(a.overrides).some(([key,v])=>!ids.has(key)||!valid(v)))throw Error();
+     if(!ids.size&&assignable(a.trajectory))names.add(a.trajectory);
+     for(const id of ids){
+       const dest=a.overrides[id]??a.trajectory;
+       if(assignable(dest))names.add(dest);
+     }
    });
+   if(names.size>64||new Set([...names].map(name=>name.toLowerCase())).size!==names.size)throw Error();
  }
  $("download").onclick=()=>{
    try{validate(choices);}catch{$("message").textContent="Check trajectory names and add a note for each supporting reference. Each code assessment needs an origin, position and explanation.";return;}
    download("decisions.json",choices);
    $("message").textContent="Requested decisions.json. Save it privately, then follow the instructions above to apply it.";
  };
+ function load(data){
+   const copy=JSON.parse(JSON.stringify(data));
+   validate(copy);
+   choices=copy;undo=[];$("batchstatus").textContent="";$("target").value="";refresh();
+ }
+ if($("recovery-actions"))window.trialweftReview={
+   choices(){validate(choices);return JSON.parse(JSON.stringify(choices));},load,loadChanges
+ };
  $("load").onchange=async()=>{
    try{
      const file=$("load").files[0];if(!file||file.size>33554432)throw Error();
-     const data=JSON.parse(await file.text());validate(data);choices=data;refresh();$("message").textContent="Choices loaded.";
+     load(JSON.parse(await file.text()));$("message").textContent="Choices loaded.";
    }catch{$("message").textContent="Could not load choices. Use a valid file from this exact review.";}
  };
  $("question").onchange=refresh;$("unique").onchange=refresh;

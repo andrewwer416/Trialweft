@@ -25,6 +25,9 @@ def _details(label, data):
 
 def _history(row):
     metadata = row["metadata"]
+    if row["name"] == "legacy-history" and "trajectory" in metadata:
+        return (f'<p><b>{h(str(metadata["trajectory"]))}</b> · Historical, unverified · '
+                f'{h(str(metadata.get("observations", 0)))} observations</p>')
     if row["name"] != "mlflow-history" or metadata.get("schema_version") != "trialweft.mlflow-history.v1":
         return ""
     source, metrics = metadata.get("source"), metadata.get("metrics")

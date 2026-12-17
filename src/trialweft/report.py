@@ -85,7 +85,7 @@ def _decision(row):
         {_details("Decision record · " + row["id"][:12], row)}</article>"""
 
 
-def render(project: Project, *, toolbar="", policy=POLICY, extra_css="", note="") -> bytes:
+def render(project: Project, *, toolbar="", policy=POLICY, extra_css="", note="", workspace_id="") -> bytes:
     queue = project.decisions.queue()
     plans = project.experiments.plans()
     runs = project.experiments.runs()
@@ -104,6 +104,8 @@ def render(project: Project, *, toolbar="", policy=POLICY, extra_css="", note=""
         studies += f"""<article id="plan-{plan["id"]}"><h3>{h(plan["question"])}</h3>
             <p>{len(attempts)} runs &nbsp; / &nbsp; {h(plan["metric"])} &nbsp; / &nbsp; {links}</p>
             {_details("Protocol · " + plan["id"][:12], plan)}"""
+        if workspace_id:
+            studies += f'<p><a download href="/projects/{h(workspace_id)}/studies/{h(plan["id"])}/inputs.zip">Download study inputs and DVC pointers</a></p>'
         for run in attempts:
             status = run["status"]
             label = f'{run["arm"].capitalize()} · seed {run["seed"]} · {status} · {run["id"][:12]}'

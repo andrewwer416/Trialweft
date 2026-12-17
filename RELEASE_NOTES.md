@@ -1,3 +1,10 @@
+# Trialweft 0.4.0b8
+
+- [Trace commands and reuse historical inputs](docs/recovered_inputs.md). Review file roles, Word and text instructions, Python references, missing paths and ambiguous matches locally.
+- Preserve selected code, parameters, label maps and datasets as verified versions. Version whole data folders separately from the measurement review.
+- Plan a fresh paired study in the workspace. Download its pinned files, study plan and [DVC 3 pointers](docs/dvc.md#export-a-version-for-dvc) without connecting a registry.
+- [Rebuild the viewer](SETUP.md#docker-compose-quick-start) with the same workspace. Enable tracing on a new review to inspect older files. Existing drafts remain available.
+
 # Trialweft 0.4.0b7
 
 - [Combine old project folders and collections](docs/consolidation.md) in **Recovery**. Scan selected sources, compare folders, group results by dataset and pipeline, save drafts and carry supported choices into a later review.

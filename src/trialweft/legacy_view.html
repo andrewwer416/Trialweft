@@ -61,6 +61,9 @@ details p{font-size:14px;margin-top:6px}
 .quiet{background:#e4eee9;color:#11594f}.quiet:hover{background:#cce6df}
 .batch{justify-content:flex-start;align-items:end;margin:10px 0}
 #batchstatus{color:#00695f;font-weight:600}#batcherror{color:#843e15;font-size:14px}
+.file-role{background:#eef4ef;margin:14px 0;padding:8px 14px;border-radius:9px}
+.file-role label select{display:block;width:100%;margin:4px 0 8px}.file-role p{font-size:13px;margin:6px 0}
+.file-role pre{white-space:pre-wrap;margin:5px 0}#traceinfo{color:#00695f}
 #mapmessage{color:#814106}pre{white-space:pre-wrap}footer{margin:20px 0}#load{font-size:13px}#help{font-size:14px}
 @media(max-width:740px){.bar{position:static}#stats{grid-template-columns:1fr 1fr;gap:8px}h1{font-size:31px}
 input,select,label input{font-size:16px}.inputs,.observation{grid-template-columns:1fr}article,section{padding:13px}
@@ -72,7 +75,7 @@ header span{font-size:13px}header b{font-size:18px}#search{flex-basis:100%}#filt
 <div id="stats"></div><div id="investigation"></div>
 <div class="bar"><input type="search" id="search" placeholder="Search paths, runs or metrics" aria-label="Search">
 <select id="source" aria-label="Source"><option value="">All sources</option></select>
-<select id="filter" aria-label="Filter"><option value="">All files</option><option id="changed" value="changed" disabled>Needs review again</option><option id="retimed" value="retimed" disabled>Changed file times</option><option value="conflict">Conflicting results</option><option value="gaps">Files with gaps</option><option value="missing">Missing bytes</option><option value="code">Competing code</option><option value="orphan">No code match</option><option value="revised">Edited reports</option><option value="unparsed">No measurements</option></select>
+<select id="filter" aria-label="Filter"><option value="">All files</option><option id="changed" value="changed" disabled>Needs review again</option><option id="retimed" value="retimed" disabled>Changed file times</option><option value="instructions">Documented commands</option><option value="links">File references</option><option value="unresolved">Missing paths</option><option value="inputs">Possible inputs</option><option value="conflict">Conflicting results</option><option value="gaps">Files with gaps</option><option value="missing">Missing bytes</option><option value="code">Competing code</option><option value="orphan">No code match</option><option value="revised">Edited reports</option><option value="unparsed">No measurements</option></select>
 <button id="download">Download decisions</button></div>
 <section id="groups" aria-labelledby="group-title">
 <div class="row"><h2 id="group-title">Group results</h2><button class="quiet" id="reset">Clear filters</button></div>
@@ -109,7 +112,7 @@ header span{font-size:13px}header b{font-size:18px}#search{flex-basis:100%}#filt
 <section><details><summary>Inspect Git history and source gaps</summary><p>Branches indicate which current tips can reach a commit. They cannot prove where a run started. Arrows point to parents. A merge can have more than one parent.</p><div id="history"></div></details>
 <details><summary>How to record a reconstruction</summary><p id="help">Use short names like cats and dogs. Rows inherit the file trajectory unless overridden. Use a dash to leave a row out. Notes are self-reported and follow all selected rows in that file. Never enter credentials. Download your choices before leaving. Reload earlier choices for this exact review below.</p>
 <label>Resume from a saved assignment file <input id="load" type="file" accept="application/json"></label>
-<p>Run this from the folder containing the review, replacing paths as needed.</p><code id="command"></code></details>
+<p>Run this from the folder containing the review, replacing paths as needed.</p><code id="command"></code><p>For named reusable inputs, add <code>--collection PATH</code> for each original collection containing those files.</p></details>
 <details id="revisit"><summary>Review changes since a previous collection</summary>
 <p>Load the changes.json output of <code>legacy revisit</code> to find files that need another look. Use a report from your own trusted review. This filter never assigns rows. Load draft.json separately under “How to record a reconstruction”.</p>
 <label>Change report <input id="changes" type="file" accept="application/json"></label>
@@ -118,6 +121,6 @@ header span{font-size:13px}header b{font-size:18px}#search{flex-basis:100%}#filt
 <p>Choose “No measurements” below. Expand an eligible file and describe its columns or numbers. Only enable a mapping when you have evidence for its meaning. Download mappings separately from assignments.</p>
 <button id="savemap" disabled>Download mappings</button><p id="mapmessage" role="status"></p></details>
 <div class="row"><span id="result"></span><span id="progress" aria-live="polite"></span></div>
-<div id="message" role="alert"></div><div id="records"></div>
+<p id="traceinfo"></p><div id="message" role="alert"></div><div id="records"></div>
 <footer>Keep these files private. Review SHA-256 <code id="pin"></code></footer>
 </main><script type="application/json" id="data">@@PAYLOAD@@</script><script>@@CODE@@</script></body></html>

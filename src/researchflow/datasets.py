@@ -181,7 +181,7 @@ class Datasets:
         return path
 
     def save(self, name: str, source: Path, *, message: str = "", parents: tuple[str, ...] = (),
-             metadata: dict | None = None) -> dict:
+             metadata: dict | None = None, expected_inventory=None) -> dict:
         """Save a file or tree. Repeating identical input and annotations reuses the ID."""
         _name(name)
         source = self._external(source)
@@ -198,6 +198,8 @@ class Datasets:
             for parent in parents:
                 self.get(parent)
             files = _inventory(source)
+            if expected_inventory is not None and files != expected_inventory:
+                raise ValueError("Dataset changed since inspection")
             self._check(create=True)
             entries = []
             for key, (path, stamp) in sorted(files.items()):

@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="$policy">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plan a study · $project · Trialweft</title>
+<style>$css
+fieldset{padding:0;margin:0;border:0;min-width:0}
+button,input,select{font:inherit;color:inherit;background:white;border:1px solid #b3c8c3;border-radius:7px;padding:9px 12px}
+input,select{display:block;width:100%;min-width:0;margin-top:5px;font-weight:400}
+label{display:block;font-weight:600;font-size:15px}
+button{background:var(--green);font-weight:600;color:white;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+input:disabled{background:#f6f7f5;color:#60716e}
+input[type=checkbox]{accent-color:var(--green);margin:0;width:18px;height:18px;flex:none}
+.version,.choose,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.version{padding:14px 0;border-top:1px solid var(--rule)}
+.version>div{flex:1;min-width:min(100%,260px)}
+.version>label{width:min(100%,200px);font-size:13px}
+.version small{display:block;margin-top:3px}
+.version a{font-size:14px}
+.version details{margin:0;border:none}
+.version details summary{padding-top:5px}
+.choose{cursor:pointer}
+code{font:13px/1.4 ui-monospace,monospace}
+article h2{margin:0 0 10px}
+#versions{max-height:47vh;overflow:auto;margin:14px 0 0}
+form [hidden]{display:none}
+.design{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin:16px 0}
+.design label:first-child,.design label:last-child{grid-column:1/-1}
+.actions{margin:16px 0 32px}
+.actions button{margin-left:auto}
+#status{font-weight:600;color:#92461d}
+@media(max-width:680px){.design{grid-template-columns:1fr}.actions button,.version>label{width:100%}}
+</style></head>
+<body><header><nav><b>$logo Trialweft</b><a href="$url">← Back to project</a></nav></header>
+<main><div class="heading">$project</div><h1>Plan a paired study</h1>
+<p>Freeze the inputs and success criterion for a new comparison. Run your baseline and candidate separately for each seed, then record both outcomes with the CLI or Python SDK.</p>
+<form id="study">
+<article><h2>1. Choose input versions</h2>
+<p>Select exact copies and give each a unique role, such as <code>images</code>, <code>labels</code> or <code>settings</code>. The plan keeps these versions even if the original files change.</p>
+<p><a href="$url/inputs">Version a data folder</a></p>
+<input id="search" type="search" placeholder="Find a version by name, source or ID" aria-label="Find a version" $search_hidden>
+<div id="versions">$versions</div><p id="no-hits" hidden>No matching versions. Selected inputs stay visible.</p>
+<details $history_hidden><summary>Historical records · unverified</summary>
+<p>These records document earlier work. Select the underlying files above to reuse them in a new study.</p>
+$history</details>
+<aside>DVC downloads contain private files and a tracking pointer. A download leaves your Git registry and remotes unchanged.</aside>
+</article>
+<article><h2>2. Define the comparison</h2>
+<fieldset $disabled><div class="design">
+<label>Research question<input id="question" type="text" maxlength="4000" required placeholder="Does tiled inference improve detection accuracy?"></label>
+<label>Primary metric<input id="metric" type="text" required maxlength="128" placeholder="accuracy"></label>
+<label>Better direction<select id="direction"><option value="maximize">Higher is better</option><option value="minimize">Lower is better</option></select></label>
+<label>Improvement margin<input id="margin" type="number" min="0" step="any" required value="0"></label>
+<label>Paired seeds<input id="seeds" type="text" required placeholder="11, 22, 33" autocomplete="off"></label>
+</div></fieldset>
+<p>The mean improvement must exceed the margin in metric units. Enter distinct integer seeds, separated by spaces or commas. Keep credentials out of this plan.</p></article>
+<p id="status" role="alert"></p>
+<div class="actions"><strong id="count" aria-live="polite">0 inputs selected</strong><a href="$url">Cancel</a>
+<button id="save" type="submit" disabled>Create study plan</button></div>
+</form></main><script>$script</script></body></html>

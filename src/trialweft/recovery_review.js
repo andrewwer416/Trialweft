@@ -7,7 +7,7 @@
  function complete(key){
    state.project=key;
    $("draft").hidden=$("finish").hidden=true;
-   for(const [text,url] of [["Summary","/recovery/"+state.id+"/summary"],["Explore graph","/recovery/"+state.id+"/knowledge"],["Open project","/projects/"+key]]){
+   for(const [text,url] of [["Plan a study","/projects/"+key+"/study"],["Summary","/recovery/"+state.id+"/summary"],["Explore graph","/recovery/"+state.id+"/knowledge"],["Open project","/projects/"+key]]){
      const link=document.createElement("a");link.href=url;link.textContent=text;actions.firstElementChild.append(link);
    }
    status.textContent="Project created. Further edits here are for download only.";
@@ -16,7 +16,7 @@
    const groups=new Map();
    let pending=0;
    choices.files.forEach((f,i)=>{
-     const rows=report.files[i].observations;
+     const rows=f.role&&!["unknown","results"].includes(f.role)?[]:report.files[i].observations;
      for(const row of rows.length?rows:[null]){
        const name=row?(f.overrides[row.id]??f.trajectory):f.trajectory;
        if(!name||name==="-")pending++;else groups.set(name,(groups.get(name)||0)+1);
@@ -29,9 +29,13 @@
    let choices;
    try{choices=review.choices();}catch{status.textContent="Check trajectory names, annotations and code assessments before saving.";return;}
    if(action==="finish"){
+     const named=choices.files.filter(f=>f.version);
+     if(named.some(f=>!f.trajectory||f.trajectory==="-")){
+       status.textContent="Assign a trajectory to each named input or clear its input name.";return;
+     }
      const list=summary(choices);
      if(!list){status.textContent="Assign at least one measurement or file to a trajectory first.";return;}
-     if(!confirm("Create “"+state.name+"” with these historical trajectories?\n\n"+list+"\n\nThis closes the draft. Original folders stay unchanged."))return;
+     if(!confirm("Create “"+state.name+"” with these historical trajectories?\n\n"+list+"\n"+named.length+" files will be copied into reusable versions.\n\nThis closes the draft. Original folders stay unchanged."))return;
    }
    document.querySelector("main").inert=true;
    status.textContent=action==="finish"?"Building project and graph…":"Saving…";

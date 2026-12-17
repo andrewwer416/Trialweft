@@ -70,6 +70,7 @@ def revisit(previous, assignments, directory, output, *, prior, expected):
         previous_file = previous_paths.get((entry["source"], entry["path"]))
         if fid in original and previous_file.get("mtime_ns") != current_times[fid]:
             retimed.append({**named, "previous_ns": previous_file.get("mtime_ns"), "current_ns": current_times[fid]})
+        refs.update(answer.get("bindings", {}).values())
         if fid in stable and refs <= stable:
             entry.update(answer)
             kept.append(named)

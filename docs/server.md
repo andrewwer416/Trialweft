@@ -12,7 +12,7 @@ Open **http://myserver:15002/** on your computer. Use the server's existing shor
 
 **Use a trusted network.** The default publishes TCP 15002 on all IPv4 interfaces. HTTP has no login or encryption. Anyone who can connect can read, create and import projects. Restrict the [published port](https://docs.docker.com/engine/network/port-publishing/) to your workstation or private network before importing private data. [HTTPS with login](#optional-https-with-compose) is available on the same port.
 
-Use **+ New project** or **Import project** in the toolbar. Switch between notebooks with **Project**. Each selection gets its own URL, so opening a second project in another tab leaves the first tab alone. No Compose changes or restarts are needed to manage projects. Use the CLI for experiments and decisions.
+Use **+ New project** or **Import project** in the toolbar. Switch between notebooks with **Project**. Each selection gets its own URL, so opening a second project in another tab leaves the first tab alone. No Compose changes or restarts are needed to manage projects. Use [the study planner](recovered_inputs.md) to pin new inputs. Use the CLI or SDK to record outcomes and decisions.
 
 If upgrading a previous checkout, run `git pull --ff-only` and `docker compose up -d --build` once. Keep any HTTPS override active. See [container configuration](container_build.md) for private pip indexes, custom CAs, build contexts and deploying a prebuilt image.
 

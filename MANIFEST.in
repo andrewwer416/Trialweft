@@ -5,7 +5,7 @@ prune tests
 include tests/test_local_*.py tests/test_trialweft_*.py
 include SETUP.md CONTRIBUTING.md INTEGRATIONS.md SECURITY.md RELEASE_NOTES.md
 include docs/server.md docs/local_workflow.md docs/phase2_promotion.md docs/knowledge.md docs/profiles.md
-include docs/consolidation.md docs/legacy.md docs/legacy_formats.md docs/legacy_advice.md docs/trajectories.md
+include docs/recovered_inputs.md docs/consolidation.md docs/legacy.md docs/legacy_formats.md docs/legacy_advice.md docs/trajectories.md
 include docs/reconcile.md docs/mappings.md docs/survey.md docs/model_catalog.md docs/legacy_code.md docs/legacy_walkthrough.md docs/reconstruction.md examples/model-catalog.json
 include docs/archive.md docs/tracking.md docs/dvc.md docs/pins.md docs/portfolio.md
 include docs/graph_mcp.md docs/graph_assistant.md docs/graph_review.md

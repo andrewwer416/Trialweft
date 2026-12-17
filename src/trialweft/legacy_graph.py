@@ -18,15 +18,26 @@ def extend(project, dataset, version, ref, add, edge):
         raise ValueError("Unexpected historical data version")
     status = "historical_unverified"
     revisions, citations = {}, {}
+    recovered = {}
     for f in data["files"]:
         source = f'{f["source"]} / {f["path"]}'
         origin = source + " / collection " + f["collection"]
         issues = f["issues"] + data["history_issues"].get(f["source"], [])
         info = "Historical reference. " + " · ".join(issues)
+        if "role" in f:
+            info += " · Reviewed role " + f["role"]
         if f["reviewer_note"]:
             info += " Reviewer note — " + f["reviewer_note"]
         file_id = add("legacy_source", sha(canonical([version, f["id"]])), source, info, origin, f["digest"], status)
         edge(file_id, "recorded_from", ref)
+        recovered[f["id"]] = file_id
+        if f.get("input_version"):
+            edge(file_id, "preserved_as", ref.split(":dataset:", 1)[0] + ":dataset:" + f["input_version"])
+        for command in f.get("documented_commands", []):
+            cid = add("legacy_command", sha(canonical([version, f["id"], command])),
+                      "Documented command · " + command["locator"], command["text"],
+                      source + " / " + command["locator"], f["digest"], status)
+            edge(cid, "documented_in", file_id)
         for row in f["observations"]:
             title = f'{row["metric"]} = {row["value"]} · {row["run"] or "unknown run"}'
             description = ["Trajectory " + data["trajectory"]] + [f'{k} {row[k]}' for k in ("step", "seed", "commit", "branch", "reported_time", "script_sha256") if row.get(k) not in ("", None)]
@@ -80,3 +91,6 @@ def extend(project, dataset, version, ref, add, edge):
                         ", ".join(a + "/" + b for a, refs in row["reachable_from"].items() for b in refs),
                         "Review " + data["review_sha256"], "", status)
                 edge(key, "reports_revision", revisions[commit])
+    for f in data["files"]:
+        for link in f.get("references", []):
+            edge(recovered[f["id"]], "reviewer_link", recovered[link["target"]])

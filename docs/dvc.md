@@ -1,6 +1,47 @@
-# Use an existing DVC 3 dataset offline
+# Exchange pinned datasets with DVC 3 offline
 
-The `trialweft dvc` commands read a trusted Git registry where the data is already available locally. They work with the core package, Git and Linux `prlimit`. They never run DVC, load a DVC configuration, contact a remote or update the registry. The registry can be separate from your research project.
+Use **export** to turn a Trialweft dataset version into a directory and a DVC pointer. Use **check** or **attach** to read a materialized dataset from an existing Git registry. These Trialweft commands never run DVC, load a DVC configuration, contact a remote or update a registry. Checking and attaching an existing registry also require Git and Linux `prlimit`.
+
+## Export a version for DVC
+
+Pick the full dataset ID from `trialweft --project "$project" dataset list`. For recovered work, choose the version containing the actual selected inputs. A `legacy-history` version contains a historical report. Exporting that version will only export its report.
+
+The following example assumes `project`, `id` and a private working directory `work` are set. Choose a new destination under an existing directory.
+
+```bash
+trialweft --project "$project" dvc export "$id" "$work/export" --name spectra
+```
+
+The core package verifies the pinned SHA-256 content, restores each file at its relative path and generates three outputs.
+
+| Output | Purpose |
+| --- | --- |
+| `data/spectra/` | Private snapshot of the selected files, including single-file datasets. |
+| `data/spectra.dvc` | DVC 3 directory pointer containing the MD5 directory hash, byte count and file count. |
+| `data/.gitignore` | Rule to keep that directory out of Git. |
+
+Without `--name`, export uses the dataset name or a safe fallback containing the first 12 characters of its ID. Save the JSON receipt with the Trialweft ID and pointer SHA-256. The exported folder includes the data bytes and needs the same access controls as the source. It contains no Git history, DVC cache or remote configuration.
+
+### Register the exported version
+
+If you want DVC to manage these files, use a trusted DVC 3 registry checkout and review its ignore rules. Choose an unused output path. Copy the directory and its pointer under `data/` and merge the exported ignore rule into `data/.gitignore`, preserving any existing rules. Check that the contents match the intended dataset and that no raw files are tracked. From the registry root, use the installed DVC client to populate its local cache and inspect the result.
+
+```bash
+dvc commit data/spectra.dvc
+dvc status data/spectra.dvc
+git status --short --untracked-files=all
+```
+
+Review any mismatch before continuing. In particular, check for excluded files or a path already in use. Once satisfied, commit just the pointer and ignore rule to Git.
+
+```bash
+git add -- data/spectra.dvc data/.gitignore
+git diff --cached --name-only
+git commit -m 'Register recovered spectra' -- data/spectra.dvc data/.gitignore
+git rev-parse HEAD
+```
+
+Keep the full Git commit alongside your receipt. A DVC pointer identifies bytes, while a registry commit identifies the version in that registry. Use your organization's usual DVC remote workflow if colleagues need access to the data. The `check` command below can verify the local materialized output against that commit.
 
 ## Check, attach and recover
 
@@ -52,8 +93,8 @@ trialweft --project "$project" dvc recover "$id" "$work/recovered"
 
 ## Compatibility check
 
-The offline rehearsal used DVC 3.67.1 and dvc-data 3.18.3 in an isolated network namespace. A CRLF file and a four-file directory containing nested, empty, binary and Unicode-named files passed capture and recovery. Running `dvc add` in separate scratch repositories on the recovered outputs reproduced both original pointers byte for byte. The test suite uses those pointer bytes with real local Git repositories.
+The offline rehearsal used DVC 3.67.1 and dvc-data 3.18.3 in an isolated network namespace. A CRLF file and a four-file directory containing nested, empty, binary and Unicode-named files passed capture and recovery. Running `dvc add` in separate scratch repositories on the recovered outputs reproduced both original pointers byte for byte. In the reverse direction, `dvc commit` accepted the exported four-file dataset, and `dvc add` reproduced the exported pointer and ignore file byte for byte. The test suite uses those pointer bytes with real local Git repositories.
 
 ```bash
-.venv/bin/python -m pytest --noconftest tests/test_local_dvc.py -q
+.venv/bin/python -m pytest --noconftest tests/test_local_dvc.py tests/test_local_dvc_export.py -q
 ```

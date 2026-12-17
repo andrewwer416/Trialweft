@@ -104,6 +104,9 @@ class ProjectWeb:
                 With Python, look for <code>{selected}</code> under your workspace directory.</p>
                 <pre>docker compose exec trialweft trialweft --project /workspace/{selected} status</pre>
                 </details>"""
+            options["workspace_id"] = selected
+            options["note"] += f"""<p><a href="/projects/{selected}/inputs">Version a data folder</a>
+                · <a href="/projects/{selected}/study">Plan a study &amp; export DVC</a></p>"""
             if (self.recovery.store / selected / "converted/migration.json").is_file():
                 options["note"] += f"""<p>Original recovery · <a href="/recovery/{selected}/summary">Trajectory summary</a>
                     · <a href="/recovery/{selected}/knowledge">Explore graph</a>

@@ -364,22 +364,22 @@ def _analyse(files, trees, retained):
                 r["issues"].append(issue)
 
 
-def review(bundles, output, *, expected=None, previews=False, mappings=None, notebooks=False):
+def review(bundles, output, *, expected=None, previews=False, mappings=None, notebooks=False, trace=False):
     return _review(bundles, output, expected=expected, previews=previews, mappings=mappings,
-                   notebooks=notebooks, combining=False, labels=None)
+                   notebooks=notebooks, trace=trace, combining=False, labels=None)
 
 
-def combine(bundles, output, *, expected=None, labels=None, previews=False, notebooks=False, mappings=None):
+def combine(bundles, output, *, expected=None, labels=None, previews=False, notebooks=False, mappings=None, trace=False):
     """Review multiple captures together, keeping original aliases and receipts for restoration."""
     if labels is not None:
         _check(isinstance(labels, (list, tuple)) and len(labels) == len(bundles)
                and all(isinstance(label, str) and ALIAS.fullmatch(label) for label in labels)
                and len(set(labels)) == len(labels), "Provide one unique, valid label per collection in input order")
     return _review(bundles, output, expected=expected, previews=previews, mappings=mappings,
-                   notebooks=notebooks, combining=True, labels=labels)
+                   notebooks=notebooks, trace=trace, combining=True, labels=labels)
 
 
-def _review(bundles, output, *, expected, previews, mappings, notebooks, combining, labels):
+def _review(bundles, output, *, expected, previews, mappings, notebooks, trace, combining, labels):
     from . import legacy_mapping
     recipes = legacy_mapping.load(mappings)
     from .legacy_extract import extract, SUPPORTED
@@ -471,6 +471,9 @@ def _review(bundles, output, *, expected, previews, mappings, notebooks, combini
         retained = {c["id"] for data in inventories.values()
                     for c in data.get("local_history", {}).get("commits", [])}
         _analyse(files, trees, retained)
+        if trace:
+            from .legacy_inputs import trace as analyze_inputs
+            analyze_inputs(files, pins, captures)
         summary = {"sources": len(trees), "files": len(files), "observations": total,
                    "missing_bytes": sum(not row["digest"] for row in files),
                    "file_issues": dict(Counter(issue for f in files for issue in f["issues"])),
@@ -506,11 +509,12 @@ def _allocate(report, choices, identity, *, allow_empty=False):
     decisions = {f["id"]: f for f in choices["files"]}
     _check(len(decisions) == len(choices["files"]) == len(report["files"])
            and decisions.keys() == {f["id"] for f in report["files"]}, "Account for each file exactly once")
+    from .legacy_inputs import classify, REFERENCES
     groups, deferred = defaultdict(list), []
     for file in report["files"]:
         answer = decisions[file["id"]]
-        _check(set(answer) - {"annotations", "assessments"} == {"id", "source", "path", "trajectory", "note", "overrides"}
-               and all(answer[k] == file[k] for k in ("source", "path")), "Only edit trajectories, notes and overrides")
+        _check(set(answer) - {"annotations", "assessments", "role", "version", "bindings"} == {"id", "source", "path", "trajectory", "note", "overrides"}
+               and all(answer[k] == file[k] for k in ("source", "path")), "Use the original file identities and only edit review fields")
         note, overrides, default = answer["note"], answer["overrides"], answer["trajectory"]
         _check(isinstance(note, str) and len(note) <= 1000 and note.isprintable() and not _CREDENTIAL.search(note),
                "Use a single line of at most 1,000 characters without credentials")
@@ -526,8 +530,15 @@ def _allocate(report, choices, identity, *, allow_empty=False):
         assessments = answer.get("assessments", {})
         _check(isinstance(assessments, dict) and assessments.keys() <= {r["id"] for r in file["observations"]},
                "Unknown assessed observation")
+        context = classify(file, answer)
+        as_reference = context.get("role") in REFERENCES
+        if not allow_empty and context.get("version_name"):
+            _check(default not in ("", "-"), "Assign a trajectory to each named input before converting")
+        if as_reference:
+            _check(not (overrides or annotations or assessments), "Clear row edits before marking a file as an input")
+        rows_to_review = [] if as_reference else file["observations"]
         selected = defaultdict(list)
-        for row in file["observations"]:
+        for row in rows_to_review:
             if "reconstruction" in row or row["id"] in assessments:
                 from .reconstruction import reviewed
                 row = reviewed(report, row, assessments.get(row["id"], {}))
@@ -552,24 +563,30 @@ def _allocate(report, choices, identity, *, allow_empty=False):
                 deferred.append({"file": file["id"], "observation": row["id"]})
             else:
                 selected[name].append(row)
-        if not file["observations"]:
+        if not rows_to_review:
             if default in ("", "-") or not file["digest"]:
                 deferred.append({"file": file["id"]})
             else:
                 selected[default] = []
         # Preserve references only. A CSV or database can contain rows belonging to another trajectory.
         for name, rows in selected.items():
-            groups[name].append({**{k: v for k, v in file.items() if k != "preview"},
-                                 "observations": rows, "reviewer_note": note,
+            groups[name].append({**{k: v for k, v in file.items() if k not in {"preview", "trace"}},
+                                 **context, "observations": rows, "reviewer_note": note,
                                  "collection": report["collections"][file["source"]]})
+    if not allow_empty:
+        for files in groups.values():
+            assigned = {f["id"] for f in files}
+            _check(all(link["target"] in assigned for f in files for link in f.get("references", [])),
+                   "Assign both ends of a reviewed link to the same trajectory")
     _check(groups or allow_empty, "Assign at least one captured item to a trajectory. Nothing has been written.")
     _check(len(groups) <= 64 and len({k.casefold() for k in groups}) == len(groups),
            "Use at most 64 names distinct without regard to case")
     return groups, deferred
 
 
-def apply(directory, assignments, output, *, expected, project_name=None):
+def apply(directory, assignments, output, *, expected, project_name=None, collections=()):
     from .legacy_summary import render
+    from .legacy_inputs import save_versions
     from .project import Project
     from .library import refresh
     from .handoff import _scan
@@ -583,6 +600,7 @@ def apply(directory, assignments, output, *, expected, project_name=None):
         for name, files in sorted(groups.items()):
             relative = "project" if shared else "trajectories/" + name
             project = shared or Project.init(stage / relative, name=name)
+            inputs = save_versions(project, files, collections, identity, stage)
             aliases = {f["source"] for f in files}
             history = {a: report["history"][a]["issues"] for a in aliases}
             data = {"schema_version": RECORD, "trajectory": name, "review_sha256": identity,
@@ -600,6 +618,8 @@ def apply(directory, assignments, output, *, expected, project_name=None):
                     metadata=metadata)
             project.datasets.verify(captured["id"])
             results[name] = {"path": relative, "dataset": captured["id"], "observations": count}
+            if inputs:
+                results[name]["inputs"] = inputs
             catalog["projects"]["recovered" if shared else name] = {"path": relative}
             if not shared:
                 results[name]["project_sha256"] = _scan(project)[0]["sha256"]
@@ -668,6 +688,7 @@ def register(commands):
             cmd.add_argument("review", type=Path)
         if name == "apply":
             cmd.add_argument("assignments", type=Path)
+            cmd.add_argument("--collection", action="append", type=Path, default=[], help="Original collection containing named inputs (repeatable)")
             cmd.add_argument("--project-name", help="Keep all trajectories in one new project under OUTPUT/project")
         if name == "advise":
             cmd.add_argument("--only", action="append", required=True)
@@ -683,6 +704,7 @@ def register(commands):
         if name in ("review", "combine"):
             cmd.add_argument("bundles", nargs="+", type=Path, metavar="BUNDLE",
                              help="Captured directory containing collection.json and objects/")
+            cmd.add_argument("--trace", action="store_true", help="Look for command lines, file roles and references in selected files")
             cmd.add_argument("--notebooks", action="store_true", help="Inspect plain-text outputs of selected Jupyter notebooks")
             cmd.add_argument("--mappings", type=Path, help="Interpret files using a mapping template with the same review aliases")
             cmd.add_argument("--previews", action="store_true", help="Include short private note previews in the review")
@@ -717,10 +739,10 @@ def execute(args):
             return restore(args.bundle, args.alias, args.relative, args.output, expected=args.expected)
         case "review":
             return review(args.bundles, args.output, expected=args.expected, previews=args.previews, mappings=args.mappings,
-                          notebooks=args.notebooks)
+                          notebooks=args.notebooks, trace=args.trace)
         case "combine":
             return combine(args.bundles, args.output, expected=args.expected, labels=args.labels, previews=args.previews,
-                           mappings=args.mappings, notebooks=args.notebooks)
+                           mappings=args.mappings, notebooks=args.notebooks, trace=args.trace)
         case "advise":
             from .legacy_advice import advise
             return advise(args.review, args.output, expected=args.expected, sources=args.only, model=args.model)
@@ -729,4 +751,5 @@ def execute(args):
             return revisit(args.previous, args.assignments, args.review, args.output,
                            prior=args.prior, expected=args.expected)
         case "apply":
-            return apply(args.review, args.assignments, args.output, expected=args.expected, project_name=args.project_name)
+            return apply(args.review, args.assignments, args.output, expected=args.expected, project_name=args.project_name,
+                         collections=args.collection)

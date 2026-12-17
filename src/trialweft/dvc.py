@@ -1,4 +1,4 @@
-"""Offline verification and capture of already materialized DVC 3 registry outputs."""
+"""Offline capture, verification and export of materialized DVC 3 outputs."""
 
 import hashlib
 import json
@@ -96,12 +96,12 @@ class _MD5Copy:
             self.target.write(chunk)
 
 
-def _verify_output(source: Path, pointer: dict, snapshot: Path | None = None):
-    directory = pointer["type"] == "directory"
+def _output_digest(source: Path, *, directory: bool, nfiles: int, size: int,
+                   snapshot: Path | None = None) -> str:
     if source.is_symlink() or source.is_dir() != directory:
         raise ValueError("Output type differs from the DVC pointer or is a symlink")
     files = _inventory(source)
-    if len(files) != pointer["nfiles"] or sum(stamp[2] for _, stamp in files.values()) != pointer["size"]:
+    if len(files) != nfiles or sum(stamp[2] for _, stamp in files.values()) != size:
         raise ValueError("Materialized size or file count differs from the DVC pointer")
     entries = []
     for relative, (path, stamp) in sorted(files.items()):
@@ -121,10 +121,16 @@ def _verify_output(source: Path, pointer: dict, snapshot: Path | None = None):
         digest = hashlib.md5(data, usedforsecurity=False).hexdigest() + ".dir"
     else:
         digest = entries[0]["md5"]
-    if digest != pointer["md5"]:
-        raise ValueError("Materialized output failed DVC checksum verification")
     if files != _inventory(source):
         raise ValueError("Output changed during DVC verification")
+    return digest
+
+
+def _verify_output(source: Path, pointer: dict, snapshot: Path | None = None):
+    digest = _output_digest(source, directory=pointer["type"] == "directory", nfiles=pointer["nfiles"],
+                            size=pointer["size"], snapshot=snapshot)
+    if digest != pointer["md5"]:
+        raise ValueError("Materialized output failed DVC checksum verification")
 
 
 def _capture(project, registry, alias, rev, pointer, stage=None):
@@ -184,8 +190,45 @@ def recover(project: Project, dataset_id: str, destination: Path) -> dict:
             "pointer": data["pointer"], "path": data["path"], "md5": data["md5"]}
 
 
+def _output_name(value) -> bool:
+    # An unquoted YAML scalar, a literal Git ignore pattern and a DVC output name.
+    return (isinstance(value, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,99}", value) is not None
+            and value.lower() not in {"true", "false", "null", "yes", "no", "on", "off", "dvc.yaml",
+                                      "dvc.lock", "dvcfile"}
+            and not value.lower().endswith((".dvc", ".")))
+
+
+def export(project: Project, dataset_id: str, destination: Path, *, name: str | None = None) -> dict:
+    """Stage a pinned version as a verified directory and portable DVC 3 pointer."""
+    manifest = project.datasets.get(dataset_id)
+    if name is None:
+        name = manifest["name"] if _output_name(manifest["name"]) else f"dataset-{dataset_id[:12]}"
+    if not _output_name(name):
+        raise ValueError("Choose a simple DVC output name starting with a letter or underscore")
+    dest = project.datasets._external(destination)
+    if dest.exists() or not dest.parent.is_dir():
+        raise ValueError("DVC export requires a new directory under an existing parent")
+    path = "data/" + name
+    pointer = path + ".dvc"
+    with TemporaryDirectory(dir=dest.parent) as temporary:
+        stage = Path(temporary) / "registry"
+        stage.mkdir(mode=0o700)
+        (stage / "data").mkdir(mode=0o700)
+        # Trialweft stores paths relative to a root, even for single-file inputs.
+        restored = project.datasets.restore(dataset_id, stage / path)
+        size, count = restored["size"], restored["file_count"]
+        digest = _output_digest(stage / path, directory=True, nfiles=count, size=size)
+        raw = (f"outs:\n- md5: {digest}\n  size: {size}\n  nfiles: {count}\n"
+               f"  hash: md5\n  path: {name}\n").encode("ascii")
+        (stage / pointer).write_bytes(raw)
+        (stage / "data/.gitignore").write_bytes(f"/{name}\n".encode("ascii"))
+        _rename_new(stage, dest)
+    return {"id": dataset_id, "destination": str(dest), "verified": True, "pointer": pointer,
+            "pointer_sha256": sha(raw), "path": path, "md5": digest, "size": size, "nfiles": count}
+
+
 def register(commands):
-    top = commands.add_parser("dvc", help="Check and import materialized DVC 3 registry data offline")
+    top = commands.add_parser("dvc", help="Check, import and export materialized DVC 3 data offline")
     actions = top.add_subparsers(dest="action", required=True)
     check_cmd = actions.add_parser("check", help="Verify the pointer and output without saving a version")
     save = actions.add_parser("attach", help="Verify a local output and capture an immutable dataset")
@@ -200,9 +243,15 @@ def register(commands):
     restore = actions.add_parser("recover", help="Restore an attached pointer and output offline")
     restore.add_argument("id")
     restore.add_argument("destination", type=Path)
+    package = actions.add_parser("export", help="Write a verified dataset directory and DVC 3 pointer")
+    package.add_argument("id", help="Full Trialweft dataset version ID")
+    package.add_argument("destination", type=Path, help="New local directory")
+    package.add_argument("--name", help="Output folder name under data/ (defaults to the dataset name)")
 
 
 def execute(args, project: Project) -> dict:
+    if args.action == "export":
+        return export(project, args.id, args.destination, name=args.name)
     if args.action == "recover":
         return recover(project, args.id, args.destination)
     if args.action == "check":

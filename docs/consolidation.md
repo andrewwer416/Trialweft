@@ -4,6 +4,8 @@ If you have five copies of a detector, two result directories and a database fro
 
 Use **Workspace → Recovery** for folders visible to the server. Use the [command line](#collect-on-several-machines-or-compare-git-history) on each original machine if you need local Git evidence. You can bring the resulting collections into the same web review.
 
+To separate parameters and label maps from measurements, trace DOCX or text launch instructions, and pin files for a new study, see [From an old run to a new experiment](recovered_inputs.md).
+
 ## Decide what belongs together
 
 | What you found | How to represent it |
@@ -86,7 +88,7 @@ trialweft graph check converted/library/knowledge.json converted/catalog.json
 trialweft graph search converted/library/knowledge.json accuracy --kind legacy_observation
 ```
 
-**Apply** creates `converted/project` with a distinct `legacy-history` dataset version per trajectory. Each holds assigned observations and source references. The original training datasets and raw files remain separate. Open `converted/index.html` for the summary and keep `converted/migration.json` for the dataset IDs and deferred items. Omit `--project-name` to create independent projects under `converted/trajectories/` with a shared searchable graph.
+**Apply** creates `converted/project` with a distinct `legacy-history` dataset version per trajectory. Each holds assigned observations and source references. Training datasets and raw files remain separate unless you explicitly [save reusable inputs](recovered_inputs.md). Open `converted/index.html` for the summary and keep `converted/migration.json` for the dataset IDs and deferred items. Omit `--project-name` to create independent projects under `converted/trajectories/` with a shared searchable graph.
 
 ## Keep the evidence and continue later
 

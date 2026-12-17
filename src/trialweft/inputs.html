@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Version a folder · Trialweft</title>
+<style>$css
+main{max-width:840px}nav{gap:14px}article label{display:block;margin:15px 0;font-weight:600}
+input,select,button{display:block;font:inherit;font-weight:400;color:inherit;border:1px solid #bbcfc8;background:white;padding:10px;border-radius:7px;max-width:100%;width:100%;margin-top:5px}
+button{background:#00695f;color:white;cursor:pointer;font-weight:600;width:auto;padding-inline:18px}
+button:disabled{opacity:.5;cursor:default}.columns{margin-bottom:0}#status{font-weight:600}#links{margin-bottom:30px}
+</style></head><body><header><nav><b>$logo Trialweft</b><a href="$url">Project</a><a href="$url/study">Plan a study</a></nav></header>
+<main><div class="heading">$project</div><h1>Version a data folder</h1>
+<p>Capture a whole folder from Recovery as one reusable input. Files keep their relative paths. This works for large images, checkpoints and datasets without parsing measurements.</p>
+<article><label>Source folder<select id="source"></select></label>
+<button id="scan" disabled>Scan folder</button>
+<div id="details" hidden><p class="tag" id="summary"></p><pre id="examples"></pre>
+<div class="columns"><label>Dataset name<input id="name" maxlength="64" placeholder="e.g. sentinel-tiles"></label>
+<label>Input role<select id="role"><option value="data">Data / checkpoint</option><option value="labels">Label map</option>
+<option value="parameters">Parameters</option><option value="code">Code</option></select></label></div>
+<label>Parent version, if derived from an earlier input<select id="parent"><option value="">Independent version</option></select></label>
+<aside>Every file will be copied into this project and available for download. Inspect the full folder for secrets and unrelated files first. Keep the folder stable during capture.</aside>
+<button id="save">Save verified version</button></div></article>
+<p id="status" role="status"></p><p id="links" hidden><a href="$url/study">Plan a study with these inputs</a> · <a id="zip" download>Download DVC ZIP</a></p></main>
+<script>$script</script></body></html>

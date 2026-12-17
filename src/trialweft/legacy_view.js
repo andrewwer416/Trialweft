@@ -271,6 +271,70 @@
    const pipeline=["pipeline","config"].filter(k=>options.has(k)).map(k=>"--"+k+" "+options.get(k));
    return {dataset:options.get("dataset"),pipeline:pipeline.join(" · ")};
  }
+ const roles={unknown:"Unclassified",parameters:"Parameters / sweep",labels:"Label map",data:"Data / checkpoint",code:"Code",commands:"Run instructions",results:"Results",reference:"Reference"};
+ const reusable=role=>["parameters","data","labels","code"].includes(role);
+ const reference=a=>a.role&&!["unknown","results"].includes(a.role);
+ const candidates=new Map(files.map(f=>[f.id,f]));
+ const infoCount=files.reduce((n,f)=>n+(f.trace?.commands.length||0),0);
+ const missingCount=files.reduce((n,f)=>n+(f.trace?.links.filter(c=>!c.candidates.length).length||0),0);
+ $("traceinfo").textContent=files.some(f=>f.trace)?
+   infoCount+(infoCount===1?" documented command · ":" documented commands · ")+missingCount+(missingCount===1?" unresolved path. ":" unresolved paths. ")+"Suggestions need review.":
+   "Choose roles below to keep inputs separate from measurements.";
+ function reviewRole(article,f,a){
+   const hints=f.trace;
+   const pane=el("div",article,"","file-role");
+   const fields=el("div",pane,"","inputs");
+   const role=el("select",el("label",fields,"File role"));
+   role.className="role";
+   for(const [key,value] of Object.entries(roles))role.add(new Option(value,key));
+   role.value=a.role||"unknown";
+   const hint=el("div",fields);
+   if(hints&&hints.role!=="unknown")el("b",hint,"Suggested · "+roles[hints.role]);
+   if(hints)el("p",hint,hints.reasons.join(" · "));
+   role.onchange=()=>{
+     const block=![ "unknown","results" ].includes(role.value);
+     if(block&&[a.overrides,a.annotations,a.assessments].some(v=>v&&Object.keys(v).length)){
+       role.value=a.role||"unknown";issue(pane,["Clear row edits before choosing an input or reference role."]);return;
+     }
+     if(a.version&&!reusable(role.value)&&!confirm("Clear this reusable version name?")){
+       role.value=a.role;return;
+     }
+     a.role=role.value;
+     if(!reusable(a.role))delete a.version;
+     refresh();
+   };
+   if(reference(a)&&f.observations.length)el("p",pane,"Excluded "+f.observations.length+" potential measurements. The trajectory will receive a file reference.");
+   if(reusable(a.role)){
+     field(pane,"Reusable input name (optional)","e.g. detector-config",a.version||"",v=>a.version=v);
+     el("p",pane,"A name copies the exact bytes into a version for future studies. Use the same name to group files from one source, role and trajectory. Leave blank for a reference only.");
+   }
+   if(!hints)return;
+   for(const cmd of hints.commands){
+     el("b",pane,"Recorded command · "+cmd.locator);
+     el("pre",pane,cmd.text,"code");
+   }
+   if(hints.commands.length)el("p",pane,"A recorded command does not prove execution. Choose Run instructions to keep these excerpts in the graph.");
+   if(!hints.links.length)return;
+   const box=details(pane,"Inspect file references · "+hints.links.length);
+   box.open=hints.links.length<=4;
+   el("p",box,"Choose a candidate only when supported. Assign both files to the same trajectory. Links remain unverified.");
+   hints.links.forEach((link,i)=>{
+     const title=link.path+" · "+roles[link.role];
+     if(!link.candidates.length){issue(box,["No matching file in this review · "+title]);return;}
+     const select=el("select",el("label",box,title));
+     select.className="binding";
+     select.add(new Option("Unresolved · "+link.candidates.length+(link.candidates.length===1?" candidate":" candidates"),""));
+     for(const id of link.candidates){
+       const target=candidates.get(id);
+       select.add(new Option(target.source+" / "+target.path+" · "+target.digest.slice(0,10),id));
+     }
+     select.value=a.bindings?.[i]||"";
+     select.onchange=()=>{
+       if(!a.bindings)a.bindings={};
+       if(select.value)a.bindings[i]=select.value;else delete a.bindings[i];
+     };
+   });
+ }
  const facets=["dataset","pipeline","branch"];
  const labels=new Map(readings.map(r=>[r,{...commandLabels(r.command),branch:r.branch}]));
  for(const key of facets){
@@ -295,7 +359,10 @@
  }
  const shared=f=>f.digest&&copies.get(f.digest).length>1;
  const different=f=>f.digest&&versions.get(f.path).size>1;
+ const positions=new Map(files.map((f,i)=>[f,i]));
  const heldBack=(file,row)=>!file.digest||shared(file)||
+   (file.trace?.reasons.some(t=>t.includes("Check the file")||t.includes("Conflicting role"))&&
+     choices.files[positions.get(file)].role!=="results")||
    row.issues.some(t=>t.startsWith("conflicting")||t.includes("possible duplicate"));
  $("triage").onchange=refresh;
  const visible=new Map();
@@ -388,16 +455,18 @@
  }
  $("reset").onclick=()=>{resetFilters();refresh();};
  function progress(){
-   let count=0,refs=0; const names=new Set();
+   let count=0,refs=0,eligible=0; const names=new Set();
    files.forEach((f,i)=>{
      const a=choices.files[i];
-     if(f.digest && !f.observations.length && assignable(a.trajectory)){refs++;names.add(a.trajectory);}
+     if(f.digest && (reference(a)||!f.observations.length) && assignable(a.trajectory)){refs++;names.add(a.trajectory);}
+     if(reference(a))return;
+     eligible+=f.observations.length;
      for(const r of f.observations){
        const dest=a.overrides[r.id]??a.trajectory;
        if(assignable(dest)){count++;names.add(dest);}
      }
    });
-   $("progress").textContent=count+" / "+total+" rows assigned · "+refs+" file references · "+names.size+" trajectories";
+   $("progress").textContent=count+" / "+eligible+" rows assigned · "+refs+" file references · "+names.size+" trajectories";
    trajectories=names;
    $("known").replaceChildren(...[...names].map(name=>new Option(name,name)));
    preview();
@@ -525,7 +594,7 @@
  };
  const searchable=values=>values.filter(v=>v!=null).join(" ").toLowerCase();
  const searchIndex=files.map(f=>({
-   file:searchable([f.path,f.source,f.digest,f.observations.length?null:f.preview,...f.issues]),
+   file:searchable([f.path,f.source,f.digest,...(f.trace?.commands.map(c=>c.text)||[]),...(f.trace?.links.map(l=>l.path)||[]),f.observations.length?null:f.preview,...f.issues]),
    rows:f.observations.map(r=>searchable([r.run,r.metric,r.value,r.branch,r.command,r.locator,r.commit,r.reported_time,r.script_sha256,r.notebook?.saved_source_sha256,
      "step "+r.step,"seed "+r.seed,...r.issues,...Object.keys(r.reconstruction?.candidates||{})]))
  }));
@@ -540,11 +609,15 @@
    $("next").textContent=prompt?prompt.question+" "+prompt.next_step:"Choose a question to see the affected files and a suggested next step.";
    files.forEach((f,i)=>{
      const whole=searchIndex[i].file.includes(q);
-     const hits=f.observations.filter((row,j)=>(whole||searchIndex[i].rows[j].includes(q))&&
+     const hits=reference(choices.files[i])?[]:f.observations.filter((row,j)=>(whole||searchIndex[i].rows[j].includes(q))&&
        (!triage||heldBack(f,row)===(triage==="held"))&&
        selected.every(([key,value])=>(labels.get(row)[key]||" ")===value));
      if((prompt && !prompt.files.includes(f.id))||(source && f.source!==source)||
        (directory&&folder(f)!==directory)||(!hits.length&&(!whole||selected.length||triage))||
+       (filter==="instructions"&&!f.trace?.commands.length)||
+       (filter==="links"&&!f.trace?.links.length)||
+       (filter==="unresolved"&&!f.trace?.links.some(l=>!l.candidates.length))||
+       (filter==="inputs"&&!reusable(choices.files[i].role)&&!reusable(f.trace?.role))||
        (filter==="changed"&&!changed.has(fileName(f)))||
        (filter==="retimed"&&!retimed.has(fileName(f)))||
        (filter==="code"&&!f.observations.some(r=>r.reconstruction?.total>1))||
@@ -557,7 +630,7 @@
      visible.set(i,hits);
      const a=choices.files[i],article=el("article",container),header=el("div",article,"","row");
      el("span",header,f.source,"source");
-     el("span",header,f.digest?f.observations.length+(f.observations.length===1?" observation · ":" observations · ")+f.size+" bytes":"Unavailable","count");
+     el("span",header,f.digest?reference(a)?"Reference · "+f.size+" bytes":f.observations.length+(f.observations.length===1?" observation · ":" observations · ")+f.size+" bytes":"Unavailable","count");
      el("strong",article,f.path);
      const update=changed.get(fileName(f));
      if(update){
@@ -593,14 +666,15 @@
      }
      if(f.preview)el("pre",details(article,"Read untrusted excerpt"),f.preview,"code");
      if(!f.digest)return;
+     reviewRole(article,f,a);
      const mapping=mappingRows.get(f.source+"/"+f.path);
-     if(mapping)mapFields(article,mapping);
-     const filtered=hits.length!==f.observations.length;
+     if(mapping&&!reference(a))mapFields(article,mapping);
+     const filtered=!reference(a)&&hits.length!==f.observations.length;
      if(filtered)el("div",article,"Showing "+hits.length+" matching rows. The file trajectory and file note apply to all "+f.observations.length+" rows, including hidden rows.","warn");
      const inputs=el("div",article,"","inputs");
      field(inputs,"File trajectory","Leave unassigned",a.trajectory,v=>a.trajectory=v);
      field(inputs,"Reviewer note for this file","What supports this grouping?",a.note,v=>a.note=v,true);
-     if(f.observations.length){
+     if(!reference(a)&&f.observations.length){
        const d=details(article,conflict(f)?"Review conflicting measurements":"Inspect measurements and split rows");
        d.ontoggle=()=>{if(d.open && d.childElementCount===1)measurements(d,hits,a);};
        if((files.length<=64&&conflict(f)&&hits.length<=40)||(filtered&&hits.length<=10))d.open=true;
@@ -616,8 +690,12 @@
    const names=new Set();
    files.forEach((f,i)=>{
      const a=data.files[i],ids=new Set(f.observations.map(r=>r.id));
-     if(Object.keys(a).some(key=>!Object.hasOwn(template.files[i],key)&&!["assessments","annotations"].includes(key))||
+     if(Object.keys(a).some(key=>!Object.hasOwn(template.files[i],key)&&!["assessments","annotations","role","version","bindings"].includes(key))||
         ["assessments","annotations"].some(key=>Object.hasOwn(a,key)&&!record(a[key])))throw Error();
+     if(a.role!==undefined&&!Object.hasOwn(roles,a.role))throw Error();
+     if(a.version!==undefined&&(typeof a.version!=="string"||!valid(a.version)||a.version==="-"||!reusable(a.role)))throw Error();
+     if(a.bindings!==undefined&&(!record(a.bindings)||Object.entries(a.bindings).some(([k,id])=>
+       !/^\d+$/.test(k)||!f.trace?.links[k]?.candidates.includes(id))))throw Error();
      if(a.assessments){
        for(const [id,items] of Object.entries(a.assessments)){
          const info=f.observations.find(r=>r.id===id)?.reconstruction;
@@ -635,6 +713,7 @@
      if(a.id!==f.id||a.path!==f.path||a.source!==f.source||!valid(a.trajectory)||
         typeof a.note!=="string"||a.note.length>1000||(!f.digest&&assignable(a.trajectory))||!record(a.overrides)||
         Object.entries(a.overrides).some(([key,v])=>!ids.has(key)||!valid(v)))throw Error();
+     if(reference(a)&&(Object.keys(a.overrides).length||Object.keys(a.annotations||{}).length||Object.keys(a.assessments||{}).length))throw Error();
      if(!ids.size&&assignable(a.trajectory))names.add(a.trajectory);
      for(const id of ids){
        const dest=a.overrides[id]??a.trajectory;

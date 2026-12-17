@@ -139,7 +139,7 @@ class Recovery:
                 bundles.append(capture)
                 pins.append(receipt["sha256"])
             try:
-                result = legacy.combine(bundles, stage / "review", expected=pins)
+                result = legacy.combine(bundles, stage / "review", expected=pins, trace=data.get("trace") is True)
             except ValueError as exc:
                 if str(exc).startswith(("Review at most", "Duplicate collection", "Choose 1–64", "Review aliases")):
                     raise RecoveryError(str(exc)) from None
@@ -183,6 +183,22 @@ class Recovery:
         groups, _ = legacy._allocate(report, choices, digest)
         return render(receipt, groups, workspace=True)
 
+    def _bundles(self, root, doc, report, choices):
+        requested = {report["collections"][f["source"]] for f in choices["files"] if f.get("version")}
+        archives = []
+        mounted = None
+        for digest in requested:
+            if digest in doc["folders"]:
+                if mounted is None:
+                    mounted = {p.name: p for p in self._sources().values()}
+                path = mounted.get(doc["folders"][digest])
+                _require(path is not None, "Remount the original collection to copy its selected inputs.")
+            else:
+                path = root / "capture"
+            legacy._read(path / "collection.json", legacy.BUNDLE, digest)
+            archives.append(path)
+        return archives
+
     def _record(self, data, finish):
         root, doc = self._session(data["id"])
         report, digest = legacy._read(root / "review/review.json", legacy.REVIEW, doc["sha256"])
@@ -199,6 +215,8 @@ class Recovery:
         try:
             legacy._allocate(report, choices, digest, allow_empty=not finish)
         except ValueError as exc:
+            if str(exc).startswith(("Choose a short, safe", "Assign a trajectory", "Assign both ends", "Clear row edits")):
+                raise RecoveryError(str(exc)) from None
             raise RecoveryError("Check trajectories, notes and overrides. Assign at least one captured item before creating a project."
                                 if finish else "Check the review, trajectory names, overrides and notes.") from exc
         converted = root / "converted"
@@ -212,7 +230,13 @@ class Recovery:
             return {"revision": revision}
         # A stable destination lets an interrupted handoff resume without creating a second project.
         if not converted.exists():
-            legacy.apply(root / "review", destination, converted, expected=digest, project_name=doc["name"])
+            try:
+                legacy.apply(root / "review", destination, converted, expected=digest, project_name=doc["name"],
+                             collections=self._bundles(root, doc, report, choices))
+            except ValueError as exc:
+                if str(exc).startswith(("Use one source", "Use at most 64 input", "Input object changed")):
+                    raise RecoveryError(str(exc)) from None
+                raise
         receipt, _ = legacy._read(converted / "migration.json", "trialweft.migration.v1")
         _require(receipt["assignments_sha256"] == revision and receipt["review_sha256"] == digest,
                  "Conversion differs from this review.")

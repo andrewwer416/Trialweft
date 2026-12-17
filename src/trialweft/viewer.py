@@ -8,14 +8,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from ipaddress import IPv4Address
 from threading import BoundedSemaphore, Lock
-from tempfile import TemporaryFile
+from tempfile import TemporaryFile, TemporaryDirectory
 import os
 from pathlib import Path
 import re
 import socket
 import ssl
 import sys
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 from researchflow.hashing import canonical, read_file, read_json, sha
 
@@ -178,6 +178,9 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._authorize():
             return
         viewer = self.server
+        tools_page = re.fullmatch(r"/projects/([a-f0-9]{32})/(study|inputs|datasets/([a-f0-9]{64})/dvc[.]zip|studies/([a-f0-9]{64})/inputs[.]zip)", self.path)
+        if viewer.web and tools_page:
+            return self._study_page(tools_page)
         if viewer.web and self.path.startswith("/recovery"):
             return self._recovery_page()
         if viewer.web and self.path == "/publishing":
@@ -205,6 +208,53 @@ class _Handler(BaseHTTPRequestHandler):
             return self.send_error(404)
         kind = "application/json" if self.path.endswith(".json") else "text/html"
         self._reply(200, data, kind)
+
+    def _study_page(self, match):
+        from . import study_web, input_web
+        web = self.server.web
+        try:
+            project = web.workspace.get(match[1])
+            if match[3] or match[4]:
+                return self._dvc_export(project, match[3] or match[4], study=bool(match[4]))
+            if match[2] == "inputs":
+                page, digest = input_web.page(project, match[1])
+            else:
+                page, digest = study_web.page(project, match[1])
+        except KeyError:
+            return self.send_error(404)
+        except (ValueError, OSError, TypeError, AttributeError, RecursionError) as exc:
+            return self._project_error(exc)
+        return self._reply(200, page, "text/html", policy=POLICY + f"; script-src 'sha256-{digest}'; connect-src 'self'")
+
+    def _dvc_export(self, project, version, *, study):
+        from shutil import copyfileobj
+        from . import dvc
+        if not self.server.writer.acquire(blocking=False):
+            return self.send_error(409, "Another workspace operation is in progress. Try again shortly.")
+        try:
+            with TemporaryDirectory(dir=self.server.web.root) as directory:
+                folder = Path(directory) / "snapshot"
+                if study:
+                    from .study_web import export_inputs
+                    export_inputs(project, version, folder)
+                else:
+                    dvc.export(project, version, folder)
+                archive = Path(directory) / "inputs.zip"
+                with ZipFile(archive, "x") as output:
+                    for path in sorted(folder.rglob("*")):
+                        if path.is_file():
+                            output.write(path, path.relative_to(folder).as_posix())
+                with archive.open("rb") as stream:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Disposition", f'attachment; filename="trialweft-{version[:12]}-dvc.zip"')
+                    self.send_header("Content-Length", str(archive.stat().st_size))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    copyfileobj(stream, self.wfile, 1024 * 1024)
+        finally:
+            self.server.writer.release()
 
     def _recovery_page(self):
         service = self.server.web.recovery
@@ -277,7 +327,8 @@ class _Handler(BaseHTTPRequestHandler):
         tracking = re.fullmatch(r"/projects/([a-f0-9]{32})/mlflow/(settings|experiments|save|remove|runs|import|sync)", self.path)
         publication = re.fullmatch(r"/publishing/(state|save|build|status|publish|check)", self.path)
         recovery = re.fullmatch(r"/recovery/(state|scan|prepare|save|finish)", self.path)
-        field = "recovery" if recovery else "publication" if publication else "tracking" if tracking else routes.get(self.path)
+        study = re.fullmatch(r"/projects/([a-f0-9]{32})/(study|inputs)", self.path)
+        field = "study" if study else "recovery" if recovery else "publication" if publication else "tracking" if tracking else routes.get(self.path)
         if not field:
             return self.send_error(404)
         if (not viewer.web.workspace.writable and not (tracking and tracking[2] == "settings")
@@ -296,6 +347,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._reply(400, canonical({"error": "Invalid upload headers."}))
         size = int(sizes[0])
         limit = MAX_UPLOAD if field == "archive" else 384 * 1024 if publication else 32 * 1024 * 1024 if recovery else 4096
+        if study:
+            limit = 64 * 1024
         if size > limit:
             return self._reply(413, canonical({"error": "Upload exceeds the size limit."}))
         if publication:
@@ -305,6 +358,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not viewer.writer.acquire(blocking=False):
             return self._reply(409, canonical({"error": "Another project is being saved. Try again shortly."}))
         try:
+            if study:
+                return self._study_write(study, size)
             if recovery:
                 return self._recover(recovery[1], size)
             key = self._write_project(field, size)
@@ -315,6 +370,24 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             viewer.writer.release()
         self._reply(201, canonical({"url": f"/projects/{key}"}))
+
+    def _study_write(self, match, size):
+        from . import study_web, input_web
+        web = self.server.web
+        try:
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValueError
+            project = web.workspace.get(match[1])
+            if match[2] == "inputs":
+                result = input_web.dispatch(web.recovery, project, read_json(raw))
+            else:
+                result = study_web.create(project, read_json(raw))
+        except (study_web.StudyError, input_web.InputError) as exc:
+            return self._reply(400, canonical({"error": str(exc)[:240]}))
+        except (KeyError, ValueError, TypeError, OSError, RecursionError, AttributeError, ArithmeticError, IndexError):
+            return self._reply(400, canonical({"error": "Check the project, selected files and workspace permissions."}))
+        return self._reply(200, canonical(result))
 
     def _recover(self, action, size):
         from .recovery import RecoveryError

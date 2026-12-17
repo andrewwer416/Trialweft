@@ -10,6 +10,7 @@ Trialweft is an MIT-licensed Python package for tracking research decisions. Kee
 | Open a project on a headless server from your browser | [Host at a server name and port](docs/server.md) |
 | Practice reconstructing conflicting results from two machines | [Legacy adaptation walkthrough](docs/legacy_walkthrough.md) |
 | Combine several checkouts, pipelines and result folders into one project | [Consolidation guide](docs/consolidation.md) |
+| Recover parameter sweeps, labels and commands and start a new study | [Reuse recovered inputs](docs/recovered_inputs.md) |
 | Bring an existing project into Trialweft | [Migration guide](docs/legacy.md) |
 | Publish a research portfolio on Trialweft or enterprise GitLab Pages | [MndSite publishing](docs/publishing.md) |
 | Choose an MLflow server per project and recover historical runs | [MLflow project settings](docs/tracking.md) |
@@ -50,7 +51,7 @@ See [ZIP and server imports](docs/server.md#display-your-own-project), [optional
 
 ## Try a complete study
 
-Clone the repository and install in a fresh environment. If you already have a checkout or unpacked source distribution, start in its root and skip the first two commands. Building from source requires setuptools 80.9.0. For an offline install, use the built wheel with `pip install --no-index /path/to/trialweft-0.4.0b7-py3-none-any.whl` instead of the source install.
+Clone the repository and install in a fresh environment. If you already have a checkout or unpacked source distribution, start in its root and skip the first two commands. Building from source requires setuptools 80.9.0. For an offline install, use the built wheel with `pip install --no-index /path/to/trialweft-0.4.0b8-py3-none-any.whl` instead of the source install.
 
 ```bash
 git clone https://github.com/andrewwer416/Trialweft.git

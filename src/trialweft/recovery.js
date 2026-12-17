@@ -110,6 +110,6 @@
  $("only").onclick=()=>{only=!only;start=0;show();};
  $("select").onclick=()=>{matches.forEach(r=>selection.add(r));show();};
  $("clear").onclick=()=>{matches.forEach(r=>selection.delete(r));show();};
- $("prepare").onclick=()=>request("prepare",{prior:$("prior").value,name:$("name").value.trim(),sources:sources(),selected:[...selection].map(r=>r.key)},data=>location.assign(data.url));
+ $("prepare").onclick=()=>request("prepare",{trace:$("trace").checked,prior:$("prior").value,name:$("name").value.trim(),sources:sources(),selected:[...selection].map(r=>r.key)},data=>location.assign(data.url));
  request("state",{},load);
 })();
